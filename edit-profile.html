@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UjRide - تحديث بيانات الطالبة</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        /* Page-specific styles for edit-profile.html */
+
+        /* Style rules for .edit-grid */
+        .edit-grid {
+            display: grid;
+            grid-template-columns: 1.05fr 0.95fr;
+            gap: 22px;
+            align-items: start;
+        }
+        /* Style rules for .card-panel */
+        .card-panel {
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+        }
+        /* Style rules for .section-heading */
+        .section-heading {
+            font-size: 16px;
+            font-weight: 800;
+            color: var(--primary-dark);
+            margin: 0 0 16px 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        /* Style rules for .student-readonly-banner */
+        .student-readonly-banner {
+            background: #f4effa;
+            border: 1.5px solid #e2d4f0;
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-bottom: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .form-group { margin-bottom: 16px; }
+        /* Style rules for .form-label */
+        .form-label {
+            display: block;
+            font-size: 13.5px;
+            font-weight: 800;
+            color: var(--primary-dark);
+            margin-bottom: 6px;
+        }
+        /* Style rules for .form-input */
+        .form-input {
+            width: 100%;
+            background: var(--input-bg);
+            border: 1.5px solid #e5dbee;
+            border-radius: 10px;
+            padding: 11px 14px;
+            font-size: 14px;
+            font-family: inherit;
+            color: #2b1440;
+            box-sizing: border-box;
+            outline: none;
+        }
+        /* Style rules for .form-input:focus */
+        .form-input:focus {
+            border-color: var(--primary-main);
+            background: #fff;
+        }
+        /* Style rules for #homeLocationMap */
+        #homeLocationMap {
+            height: 290px;
+            width: 100%;
+            border-radius: 12px;
+            border: 1.5px solid #dfd3ec;
+            margin-top: 8px;
+            z-index: 1;
+        }
+        /* Style rules for .map-hint */
+        .map-hint {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            font-weight: 700;
+            margin-top: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        /* Style rules for .gps-btn */
+        .gps-btn {
+            background: var(--primary-soft);
+            color: var(--primary-dark);
+            border: none;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 12.5px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        /* Style rules for .dijkstra-box */
+        .dijkstra-box {
+            margin-top: 12px;
+            background: #faf6fe;
+            border: 1px solid #dfd3ec;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--primary-dark);
+        }
+        /* Style rules for .upload-dropzone */
+        .upload-dropzone {
+            border: 2px dashed #c8b2df;
+            background: #faf6fe;
+            border-radius: 14px;
+            padding: 24px 18px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .upload-dropzone:hover,
+        /* Style rules for .upload-dropzone.dragover */
+        .upload-dropzone.dragover {
+            border-color: var(--primary-dark);
+            background: #f3eafc;
+        }
+        /* Style rules for .upload-icon */
+        .upload-icon {
+            font-size: 34px;
+            color: var(--primary-dark);
+            margin-bottom: 10px;
+        }
+        /* Style rules for .upload-title */
+        .upload-title {
+            font-size: 14.5px;
+            font-weight: 800;
+            color: var(--primary-dark);
+            margin-bottom: 4px;
+        }
+        /* Style rules for .upload-sub */
+        .upload-sub {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        /* Style rules for .file-preview-box */
+        .file-preview-box {
+            display: none;
+            margin-top: 14px;
+            background: #f4effa;
+            border: 1.5px solid #dfd3ec;
+            border-radius: 12px;
+            padding: 14px;
+        }
+        /* Style rules for .file-meta-row */
+        .file-meta-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--primary-dark);
+        }
+        /* Style rules for .file-img-preview */
+        .file-img-preview {
+            margin-top: 12px;
+            max-width: 100%;
+            max-height: 220px;
+            border-radius: 10px;
+            display: none;
+            object-fit: contain;
+            border: 1px solid #dfd3ec;
+            background: #fff;
+        }
+        /* Style rules for .remove-file-btn */
+        .remove-file-btn {
+            background: #fee2e2;
+            color: #b91c1c;
+            border: none;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        /* Style rules for .save-banner */
+        .save-banner {
+            display: none;
+            background: #dcfce7;
+            color: #166534;
+            border: 1.5px solid #bbf7d0;
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 800;
+            margin-bottom: 16px;
+        }
+        /* Style rules for .error-banner */
+        .error-banner {
+            display: none;
+            background: #fee2e2;
+            color: #b91c1c;
+            border: 1.5px solid #fecaca;
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 800;
+            margin-bottom: 16px;
+        }
+        /* Style rules for .actions-bar */
+        .actions-bar {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        @media (max-width: 960px) {
+            .edit-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Portal navigation sidebar -->
+        <aside class="sidebar">
+            <div class="logo-area">
+                <h2>UjRide</h2>
+                <p>منصة النقل الجامعي الذكي - جامعة جدة</p>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">بوابة الطالبة</div>
+                <a href="index.html" class="menu-item"><i class="fa-solid fa-table-cells-large"></i><span>الصفحة الرئيسية</span></a>
+                <a href="booking.html" class="menu-item"><i class="fa-regular fa-calendar-check"></i><span>حجز رحلة</span></a>
+                <a href="my-trips.html" class="menu-item"><i class="fa-solid fa-bus-simple"></i><span>رحلاتي</span></a>
+                <a href="tracking.html" class="menu-item"><i class="fa-solid fa-location-dot"></i><span>التتبع المباشر</span></a>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">الحساب</div>
+                <a href="edit-profile.html" class="menu-item active"><i class="fa-regular fa-user"></i><span>تحديث بيانات الطالبة</span></a>
+                <a href="login.html" onclick="logoutUser(event)" class="menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>تسجيل الخروج</span></a>
+            </div>
+        </aside>
+
+        <main>
+            <header>
+                <div class="search-box">
+                    <i class="fa-solid fa-user-pen" style="color: var(--primary-dark); font-size: 18px;"></i>
+                    <span style="font-weight: 800; color: var(--primary-dark); font-size: 14.5px;">UjRide — تحديث بيانات الطالبة والموقع والجدول الدراسي</span>
+                </div>
+                <div class="user-info">
+                    <div style="text-align:left;">
+                        <div id="headerUserName" style="font-weight:800; color:var(--primary-dark); font-size:14px;">زائرة</div>
+                        <div id="headerUserSub" style="font-size:11.5px; color:var(--text-muted); font-weight:600;"></div>
+                    </div>
+                    <div class="avatar-circle"><i class="fa-regular fa-user"></i></div>
+                </div>
+            </header>
+
+            <!-- Main page content container -->
+            <div class="content-area">
+                <h1 class="page-title">تحديث بيانات الطالبة</h1>
+
+                <div id="saveSuccessMsg" class="save-banner">
+                    <i class="fa-solid fa-circle-check"></i> تم حفظ التعديلات بنجاح وتحديث الحي وموقع المنزل والجدول الدراسي!
+                </div>
+                <div id="saveErrorMsg" class="error-banner"></div>
+
+                <form id="editProfileForm" onsubmit="saveUpdatedStudentData(event)">
+                    <div class="edit-grid">
+                        <div class="card-panel">
+                            <h3 class="section-heading">
+                                <i class="fa-solid fa-house-user"></i> تعديل الحي وموقع المنزل للتوصيل
+                            </h3>
+
+                            <div class="student-readonly-banner">
+                                <div>
+                                    <div style="font-size:12px; color:var(--text-muted); font-weight:700;">الطالبة المسجلة</div>
+                                    <div id="bannerStudentName" style="font-size:15px; font-weight:800; color:var(--primary-dark);">—</div>
+                                </div>
+                                <div style="text-align:left;">
+                                    <div style="font-size:12px; color:var(--text-muted); font-weight:700;">الرقم الجامعي</div>
+                                    <div id="bannerStudentId" style="font-size:14px; font-weight:800; color:var(--primary-dark);">—</div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="editPhoneInput">رقم الجوال</label>
+                                <input type="tel" id="editPhoneInput" class="form-input" placeholder="05XXXXXXXX" required>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="editDistrictSelect">الحي السكني</label>
+                                <select id="editDistrictSelect" class="form-input" onchange="onDistrictSelectChange()">
+                                    <option value="حي الصفا - جدة">حي الصفا - جدة</option>
+                                    <option value="حي المروة - جدة">حي المروة - جدة</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label" for="editAddressInput">وصف موقع المنزل (اسم الشارع / رقم المبنى)</label>
+                                <input type="text" id="editAddressInput" class="form-input" placeholder="مثال: شارع حراء الفرعي، مبنى 14" required>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label">تحديد موقع باب المنزل بدقة على الخريطة</label>
+                                <div id="homeLocationMap"></div>
+                                <div class="map-hint">
+                                    <span id="coordsDisplayText">الإحداثيات: 21.5735 , 39.1985</span>
+                                    <button type="button" class="gps-btn" onclick="detectMyCurrentLocation()">
+                                        <i class="fa-solid fa-location-crosshairs"></i> تحديد موقعي الحالي
+                                    </button>
+                                </div>
+                                <div id="dijkstraPreviewBox" class="dijkstra-box"></div>
+                            </div>
+                        </div>
+
+                        <div class="card-panel">
+                            <h3 class="section-heading">
+                                <i class="fa-solid fa-file-arrow-up"></i> رفع صورة أو ملف الجدول الدراسي
+                            </h3>
+                            <p style="font-size:13px; color:var(--text-muted); margin:0 0 14px 0; font-weight:600; line-height:1.6;">
+                                ارفعي صورة أو ملف الجدول الدراسي (PNG, JPG, PDF, XLSX, CSV) ليتم حفظه في حسابكِ دون إدخال يدوي.
+                            </p>
+
+                            <input type="file" id="scheduleFileInput" accept="image/*,.pdf,.xlsx,.xls,.csv,.doc,.docx" style="display:none;" onchange="handleScheduleFileSelect(event)">
+
+                            <div id="scheduleDropzone" class="upload-dropzone" onclick="document.getElementById('scheduleFileInput').click()">
+                                <div class="upload-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div>
+                                <div class="upload-title">اضغطي هنا لرفع صورة أو ملف الجدول الدراسي</div>
+                                <div class="upload-sub">يدعم الصور (JPG, PNG, WEBP) وملفات (PDF, Excel, CSV)</div>
+                            </div>
+
+                            <div id="filePreviewBox" class="file-preview-box">
+                                <div class="file-meta-row">
+                                    <span id="selectedFileName"><i class="fa-regular fa-file"></i> اسم الملف</span>
+                                    <button type="button" class="remove-file-btn" onclick="clearSelectedScheduleFile()">
+                                        <i class="fa-solid fa-trash"></i> إزالة
+                                    </button>
+                                </div>
+                                <div id="selectedFileSize" style="font-size:11.5px; color:var(--text-muted); margin-top:4px; font-weight:700;"></div>
+                                <img id="scheduleImagePreview" class="file-img-preview" alt="معاينة الجدول الدراسي">
+                            </div>
+
+                            <div class="actions-bar">
+                                <button type="submit" class="btn-purple" style="flex:1; min-width:170px;">
+                                    <i class="fa-solid fa-floppy-disk"></i> حفظ التعديلات
+                                </button>
+                                <a href="tracking.html" style="padding:11px 16px; border:1.5px solid #d1c4e0; border-radius:10px; color:var(--primary-dark); text-decoration:none; font-weight:800; font-size:13.5px; text-align:center;">
+                                    العودة للتتبع المباشر
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/buses-data.js"></script>
+    <script src="js/streets-data.js"></script>
+    <script src="js/ujride-core.js"></script>
+    <script>
+        // Client-side logic for edit-profile.html — handles UI state, routing algorithms, and localStorage sync
+
+        let homeMap = null;
+        let homePinMarker = null;
+        let selectedLat = 21.5735;
+        let selectedLng = 39.1985;
+        let activeStudentRecord = null;
+        let uploadedScheduleFile = null;
+
+        // Displays the calculated shortest path and estimated travel time for the selected residential district
+        // Recalculates and displays the updated Dijkstra shortest-path distance and travel time for the chosen district.
+        function updateDijkstraSummary(district) {
+            const calc = UJRideCore.computeShortestPath(district);
+            document.getElementById('dijkstraPreviewBox').innerHTML =
+                `<i class="fa-solid fa-route"></i> المسار الاقصر : ${calc.path.join(' ← ')} (${calc.estimatedMinutes} دقيقة تقريباً)`;
+        }
+
+        // Updates the coordinate display text whenever the home location marker moves
+        // Updates the displayed latitude/longitude label below the interactive home location map.
+        function updateCoordsLabel(lat, lng) {
+            selectedLat = Number(Number(lat).toFixed(6));
+            selectedLng = Number(Number(lng).toFixed(6));
+            document.getElementById('coordsDisplayText').textContent = `الإحداثيات: ${selectedLat} , ${selectedLng}`;
+        }
+
+        // Initializes the Leaflet map so the student can pin her exact home location
+        // Renders the Leaflet map centered on the student's saved home coordinates with a draggable pin.
+        function initHomeMap(lat, lng) {
+            updateCoordsLabel(lat, lng);
+            if (typeof L === 'undefined') return;
+            homeMap = L.map('homeLocationMap').setView([selectedLat, selectedLng], 15);
+
+            const esriStreets = L.tileLayer(
+                'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+                { attribution: '&copy; Esri', maxZoom: 19 }
+            );
+            const osmTiles = L.tileLayer(
+                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                { attribution: '&copy; OpenStreetMap', maxZoom: 19 }
+            );
+
+            let esriErr = 0;
+            esriStreets.on('tileerror', () => {
+                esriErr += 1;
+                if (esriErr >= 3 && !homeMap.hasLayer(osmTiles)) {
+                    homeMap.removeLayer(esriStreets);
+                    osmTiles.addTo(homeMap);
+                }
+            });
+            esriStreets.addTo(homeMap);
+
+            homePinMarker = L.marker([selectedLat, selectedLng], { draggable: true }).addTo(homeMap);
+            homePinMarker.bindPopup('<b>موقع منزل الطالبة</b><br>اسحبي العلامة أو اضغطي على الخريطة للتعديل').openPopup();
+
+            homePinMarker.on('dragend', (e) => {
+                const pos = e.target.getLatLng();
+                updateCoordsLabel(pos.lat, pos.lng);
+            });
+
+            homeMap.on('click', (e) => {
+                homePinMarker.setLatLng(e.latlng);
+                updateCoordsLabel(e.latlng.lat, e.latlng.lng);
+            });
+
+            setTimeout(() => homeMap.invalidateSize(), 150);
+        }
+
+        // Recenters the map and recalculates the route when the student selects a different district
+        // Updates map position and Dijkstra path preview when the student selects a different residential district.
+        function onDistrictSelectChange() {
+            const dist = UJRideCore.normalizeDistrict(document.getElementById('editDistrictSelect').value);
+            document.getElementById('editDistrictSelect').value = dist;
+            const coords = UJRideCore.DISTRICT_COORDS[dist] || [21.5735, 39.1985];
+            updateCoordsLabel(coords[0], coords[1]);
+            updateDijkstraSummary(dist);
+            if (homeMap && homePinMarker) {
+                homePinMarker.setLatLng(coords);
+                homeMap.setView(coords, 14);
+            }
+        }
+
+        // Uses browser geolocation to pinpoint the student's current home coordinates on the map
+        // Captures live GPS coordinates via browser Geolocation API to update the student's home pin.
+        function detectMyCurrentLocation() {
+            const errBox = document.getElementById('saveErrorMsg');
+            errBox.style.display = 'none';
+
+            if (!navigator.geolocation) {
+                errBox.textContent = 'المتصفح لا يدعم تحديد الموقع التلقائي، يمكنكِ الضغط مباشرة على الخريطة.';
+                errBox.style.display = 'block';
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lng = pos.coords.longitude;
+                    updateCoordsLabel(lat, lng);
+                    if (homeMap && homePinMarker) {
+                        homePinMarker.setLatLng([lat, lng]);
+                        homeMap.setView([lat, lng], 16);
+                    }
+                },
+                () => {
+                    errBox.textContent = 'تعذر الوصول للموقع الجغرافي، حددي موقع منزلكِ بالضغط على الخريطة.';
+                    errBox.style.display = 'block';
+                }
+            );
+        }
+
+        // Displays the uploaded academic schedule file name, size, and image preview if applicable
+        // Renders preview metadata and thumbnail for either an existing saved schedule or a newly uploaded file.
+        function renderScheduleFilePreview(fileObj) {
+            const box = document.getElementById('filePreviewBox');
+            const nameEl = document.getElementById('selectedFileName');
+            const sizeEl = document.getElementById('selectedFileSize');
+            const imgEl = document.getElementById('scheduleImagePreview');
+
+            if (!fileObj || !fileObj.name) {
+                box.style.display = 'none';
+                imgEl.style.display = 'none';
+                return;
+            }
+
+            box.style.display = 'block';
+            nameEl.innerHTML = `<i class="fa-regular fa-file-lines"></i> ${fileObj.name}`;
+            const kb = fileObj.size ? `${Math.max(1, Math.round(fileObj.size / 1024))} KB` : 'ملف محفوظ';
+            sizeEl.textContent = `الحجم: ${kb}`;
+
+            if (fileObj.dataUrl && String(fileObj.type || '').startsWith('image/')) {
+                imgEl.src = fileObj.dataUrl;
+                imgEl.style.display = 'block';
+            } else {
+                imgEl.style.display = 'none';
+            }
+        }
+
+        // Reads the selected schedule file using FileReader and prepares it for storage
+        // Converts a newly selected schedule file into a Data URL using FileReader for localStorage persistence.
+        function handleScheduleFileSelect(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = () => {
+                uploadedScheduleFile = {
+                    file,
+                    name: file.name,
+                    size: file.size,
+                    type: file.type || 'application/octet-stream',
+                    dataUrl: file.size <= 1500000 ? reader.result : null,
+                    uploadedAt: new Date().toISOString()
+                };
+                renderScheduleFilePreview(uploadedScheduleFile);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Removes the attached schedule file and resets the file input field
+        // Removes the attached schedule file from the form state and hides the preview box.
+        function clearSelectedScheduleFile() {
+            uploadedScheduleFile = null;
+            document.getElementById('scheduleFileInput').value = '';
+            renderScheduleFilePreview(null);
+        }
+
+        // Saves updated student phone, district, home coordinates, and schedule file, then syncs existing and active bookings
+        // Persists edited student profile details (district, coordinates, address, schedule) to localStorage
+        // and propagates updated location data to all active bookings.
+        async function saveUpdatedStudentData(e) {
+            e.preventDefault();
+            const successBox = document.getElementById('saveSuccessMsg');
+            const errorBox = document.getElementById('saveErrorMsg');
+            successBox.style.display = 'none';
+            errorBox.style.display = 'none';
+
+            const phone = document.getElementById('editPhoneInput').value.trim();
+            const district = UJRideCore.normalizeDistrict(document.getElementById('editDistrictSelect').value);
+            const homeAddress = document.getElementById('editAddressInput').value.trim();
+
+            if (!phone || !homeAddress) {
+                errorBox.textContent = 'يرجى تعبئة رقم الجوال ووصف موقع المنزل.';
+                errorBox.style.display = 'block';
+                return;
+            }
+            if (!window.UJRideSupabase) {
+                errorBox.textContent = 'تعذر الاتصال بقاعدة البيانات. حاولي مرة أخرى.';
+                errorBox.style.display = 'block';
+                return;
+            }
+
+            const submitButton = document.querySelector('#editProfileForm button[type="submit"]');
+            const originalText = submitButton ? submitButton.textContent : '';
+            if (submitButton) {
+                submitButton.disabled = true;
+                submitButton.textContent = 'جارٍ حفظ التعديلات...';
+            }
+
+            try {
+                const { data: authData, error: authError } = await window.UJRideSupabase.auth.getUser();
+                if (authError || !authData.user) throw new Error('انتهت جلسة الدخول. سجّلي الدخول مرة أخرى.');
+
+                const userId = authData.user.id;
+                let schedulePath = activeStudentRecord?.schedule_storage_path || null;
+
+                if (uploadedScheduleFile?.file) {
+                    const file = uploadedScheduleFile.file;
+                    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+                    const filePath = `${userId}/${Date.now()}_${safeName}`;
+                    const { error: uploadError } = await window.UJRideSupabase.storage
+                        .from('student-schedules')
+                        .upload(filePath, file, { upsert: false, contentType: file.type || 'application/octet-stream' });
+                    if (uploadError) throw new Error('تعذر رفع الجدول الدراسي: ' + uploadError.message);
+                    schedulePath = filePath;
+                }
+
+                const { data: updatedRows, error: updateError } = await window.UJRideSupabase
+                    .from('students')
+                    .update({
+                        phone,
+                        district,
+                        home_address: homeAddress,
+                        latitude: selectedLat,
+                        longitude: selectedLng,
+                        schedule_storage_path: schedulePath,
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('profile_id', userId)
+                    .select('profile_id')
+                    .limit(1);
+
+                if (updateError) throw updateError;
+                if (!updatedRows || updatedRows.length === 0) {
+                    throw new Error('لم يتم العثور على سجل الطالبة لتحديثه. سجّلي الخروج ثم الدخول مجددًا.');
+                }
+
+                activeStudentRecord = {
+                    ...(activeStudentRecord || {}),
+                    phone,
+                    district,
+                    homeAddress,
+                    lat: selectedLat,
+                    lng: selectedLng,
+                    schedule_storage_path: schedulePath
+                };
+                successBox.textContent = 'تم حفظ بيانات ملفك الشخصي بنجاح.';
+                successBox.style.display = 'block';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch (error) {
+                console.error('[UJRide] edit profile save failed:', error);
+                errorBox.textContent = error.message || 'تعذر حفظ التعديلات. حاولي مرة أخرى.';
+                errorBox.style.display = 'block';
+            } finally {
+                if (submitButton) {
+                    submitButton.disabled = false;
+                    submitButton.textContent = originalText;
+                }
+            }
+        }
+
+        // Clears the current user session from localStorage and redirects to the login page
+        // Clears active session storage and redirects to login.html.
+        async function logoutUser(e) {
+            e.preventDefault();
+            if (window.UJRideSupabase) await window.UJRideSupabase.auth.signOut();
+            UJRideCore.clearSession();
+            window.location.href = 'login.html';
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            const errorBox = document.getElementById('saveErrorMsg');
+            try {
+                if (!window.UJRideSupabase) throw new Error('تعذر الاتصال بقاعدة البيانات.');
+                const { data: authData, error: authError } = await window.UJRideSupabase.auth.getUser();
+                if (authError || !authData.user) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+
+                const userId = authData.user.id;
+                const [{ data: profile, error: profileError }, { data: student, error: studentError }] = await Promise.all([
+                    window.UJRideSupabase.from('profiles')
+                        .select('login_identifier, full_name, role, approval_status')
+                        .eq('id', userId).maybeSingle(),
+                    window.UJRideSupabase.from('students')
+                        .select('phone, district, home_address, latitude, longitude, schedule_storage_path')
+                        .eq('profile_id', userId).maybeSingle()
+                ]);
+                if (profileError) throw profileError;
+                if (studentError) throw studentError;
+                if (!profile || profile.role !== 'student' || profile.approval_status !== 'approved' || !student) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+
+                activeStudentRecord = {
+                    id: profile.login_identifier,
+                    name: profile.full_name,
+                    phone: student.phone || '',
+                    district: student.district || '',
+                    homeAddress: student.home_address || '',
+                    lat: student.latitude || 21.5735,
+                    lng: student.longitude || 39.1985,
+                    schedule_storage_path: student.schedule_storage_path || null
+                };
+
+                document.getElementById('headerUserName').textContent = activeStudentRecord.name || 'طالبة جامعة جدة';
+                document.getElementById('headerUserSub').textContent = `الرقم الجامعي: ${activeStudentRecord.id}`;
+                document.getElementById('bannerStudentName').textContent = activeStudentRecord.name || 'طالبة جامعة جدة';
+                document.getElementById('bannerStudentId').textContent = activeStudentRecord.id;
+                document.getElementById('editPhoneInput').value = activeStudentRecord.phone;
+
+                const dist = UJRideCore.normalizeDistrict(activeStudentRecord.district);
+                document.getElementById('editDistrictSelect').value = dist;
+                document.getElementById('editAddressInput').value = activeStudentRecord.homeAddress;
+                updateDijkstraSummary(dist);
+                initHomeMap(activeStudentRecord.lat, activeStudentRecord.lng);
+            } catch (error) {
+                console.error('[UJRide] profile load failed:', error);
+                errorBox.textContent = error.message || 'تعذر تحميل بيانات الملف الشخصي.';
+                errorBox.style.display = 'block';
+            }
+
+            const dropzone = document.getElementById('scheduleDropzone');
+            ['dragenter', 'dragover'].forEach((evtName) => {
+                dropzone.addEventListener(evtName, (ev) => {
+                    ev.preventDefault();
+                    dropzone.classList.add('dragover');
+                });
+            });
+            ['dragleave', 'drop'].forEach((evtName) => {
+                dropzone.addEventListener(evtName, (ev) => {
+                    ev.preventDefault();
+                    dropzone.classList.remove('dragover');
+                });
+            });
+            dropzone.addEventListener('drop', (ev) => {
+                const dropped = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+                if (dropped) {
+                    const inputEl = document.getElementById('scheduleFileInput');
+                    const dt = new DataTransfer();
+                    dt.items.add(dropped);
+                    inputEl.files = dt.files;
+                    handleScheduleFileSelect({ target: inputEl });
+                }
+            });
+        });
+    </script>
+</body>
+</html>

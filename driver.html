@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UjRide - بوابة السائق وتأكيد الصعود</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .driver-top-bar {
+            background: #fff;
+            border-radius: 14px;
+            padding: 18px 22px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+        .bus-select-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .bus-select-group label {
+            font-weight: 800;
+            color: var(--primary-dark);
+            font-size: 14px;
+        }
+        .bus-select-group select {
+            padding: 9px 14px;
+            border-radius: 10px;
+            border: 1.5px solid #d8c7eb;
+            font-family: inherit;
+            font-weight: 700;
+            color: var(--primary-dark);
+            background: #faf7fd;
+        }
+        .assigned-bus-badge {
+            background: #f3e8ff;
+            color: var(--primary-dark);
+            border: 1.5px solid #d8b4fe;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .driver-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        .d-stat-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 18px 20px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+        }
+        .d-stat-label { font-size: 12.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; }
+        .d-stat-val { font-size: 22px; font-weight: 800; color: var(--primary-dark); }
+        .boarding-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: right;
+            font-size: 13.5px;
+        }
+        .boarding-table thead tr { background: var(--primary-dark); color: #fff; }
+        .boarding-table th, .boarding-table td {
+            padding: 13px 12px;
+            border-bottom: 1px solid #ede5f5;
+            vertical-align: middle;
+        }
+        .status-chip {
+            display: inline-block;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 800;
+        }
+        .chip-waiting { background: #fef3c7; color: #92400e; }
+        .chip-boarded { background: #dcfce7; color: #166534; }
+        .chip-absent { background: #fee2e2; color: #991b1b; }
+        .board-btn {
+            background: var(--primary-dark);
+            color: #fff;
+            border: none;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .board-btn:hover { background: var(--primary-main); }
+        .notify-btn {
+            background: #f3e8ff;
+            color: var(--primary-dark);
+            border: 1px solid #d8b4fe;
+            padding: 7px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            margin-right: 5px;
+        }
+        .absent-btn {
+            background: #fee2e2;
+            color: #991b1b;
+            border: none;
+            padding: 7px 11px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            margin-right: 5px;
+        }
+        .trip-action-btn {
+            background: #16a34a;
+            color: #fff;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .driver-toast {
+            display: none;
+            background: #f3e8ff;
+            color: var(--primary-dark);
+            border: 1.5px solid #d8b4fe;
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            font-weight: 800;
+            font-size: 13.5px;
+        }
+        @media (max-width: 850px) {
+            .driver-stats { grid-template-columns: 1fr; }
+        }
+    </style>
+<script>
+(function(){
+  try {
+    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    if (!user || user.role !== 'driver') window.location.replace('login.html');
+  } catch (_) { window.location.replace('login.html'); }
+})();
+</script>
+</head>
+<body>
+    <div class="app-container">
+        <aside class="sidebar">
+            <div class="logo-area">
+                <h2>UjRide</h2>
+                <p>منصة النقل الجامعي الذكي - جامعة جدة</p>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">بوابة السائق</div>
+                <a href="driver-home.html" class="menu-item"><i class="fa-solid fa-house"></i><span>الصفحة الرئيسية</span></a>
+                <a href="driver.html" class="menu-item active"><i class="fa-solid fa-clipboard-check"></i><span>تأكيد الصعود والركاب</span></a>
+                <a href="driver-route.html" class="menu-item"><i class="fa-solid fa-route"></i><span>مسار الحافلة والموقع</span></a>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">الحساب</div>
+                <a href="login.html" onclick="logoutUser(event)" class="menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>تسجيل الخروج</span></a>
+            </div>
+        </aside>
+
+        <main>
+            <header>
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input id="passengerSearch" type="text" placeholder="البحث باسم الطالبة، الرقم الجامعي، الحي أو المقعد..." oninput="renderPassengersTable()">
+                </div>
+                <div class="user-info">
+                    <div style="text-align:left;">
+                        <div id="driverHeaderName" style="font-weight:800; color:var(--primary-dark); font-size:14px;">كابتن الرحلة — UjRide</div>
+                        <div id="driverHeaderSub" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">بوابة السائق وتأكيد الصعود</div>
+                    </div>
+                    <div class="avatar-circle"><i class="fa-solid fa-id-card"></i></div>
+                </div>
+            </header>
+
+            <div class="content-area">
+                <h1 class="page-title">لوحة السائق وتأكيد الصعود</h1>
+
+                <div id="driverToast" class="driver-toast"></div>
+
+                <div class="driver-top-bar">
+                    <div class="bus-select-group" id="driverBusAssignmentBox">
+                        <span id="assignedBusBadge" class="assigned-bus-badge">
+                            <i class="fa-solid fa-bus"></i> الحافلة المسندة من المشرف: جاري التحقق...
+                        </span>
+                        <select id="selectedBusFilter" onchange="renderPassengersTable()" style="display:none;"></select>
+                    </div>
+                    <button type="button" class="trip-action-btn" onclick="startSelectedTrip()">
+                        <i class="fa-solid fa-play"></i> بدء انطلاق الرحلة وتحديث الحالة
+                    </button>
+                </div>
+
+                <div class="driver-stats">
+                    <div class="d-stat-card">
+                        <div class="d-stat-label">إجمالي الركاب المسجلين</div>
+                        <div id="totalPassengersCount" class="d-stat-val">0</div>
+                    </div>
+                    <div class="d-stat-card">
+                        <div class="d-stat-label">تم تأكيد صعودهم</div>
+                        <div id="boardedPassengersCount" class="d-stat-val" style="color:#16a34a;">0</div>
+                    </div>
+                    <div class="d-stat-card">
+                        <div class="d-stat-label">بانتظار الصعود / غياب</div>
+                        <div id="pendingPassengersCount" class="d-stat-val" style="color:#d97706;">0</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3 style="margin:0 0 14px 0; color:var(--primary-dark); font-size:18px;">كشف صعود الطالبات الحقيقيات (مرتب مكانياً حسب المسار)</h3>
+                    <div style="overflow-x:auto;">
+                        <table class="boarding-table">
+                            <thead>
+                                <tr>
+                                    <th>اسم الطالبة</th>
+                                    <th>الرقم الجامعي</th>
+                                    <th>الحي وموقع المنزل</th>
+                                    <th>الحافلة والموعد</th>
+                                    <th>المقعد</th>
+                                    <th>حالة الصعود</th>
+                                    <th>الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="boardingTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/ujride-core.js"></script>
+    <script>
+        let assignedDriverBus = '';
+
+        // Retrieves the driver's active bus assignment from Supabase (set by the supervisor).
+        async function resolveDriverAssignedBus() {
+            const badgeEl = document.getElementById('assignedBusBadge');
+            const selectEl = document.getElementById('selectedBusFilter');
+            try {
+                const { data, error } = await UJRideSupabase.rpc('get_my_assigned_bus');
+                if (error) throw error;
+                assignedDriverBus = String(data || '').trim();
+                if (assignedDriverBus) {
+                    badgeEl.innerHTML = `<i class="fa-solid fa-bus"></i> الحافلة المسندة من المشرف: <strong>${assignedDriverBus}</strong>`;
+                    selectEl.innerHTML = `<option value="${assignedDriverBus}">${assignedDriverBus}</option>`;
+                    selectEl.value = assignedDriverBus;
+                    document.getElementById('driverHeaderSub').textContent = `الحافلة المسندة: ${assignedDriverBus}`;
+                } else {
+                    badgeEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> لم يقم المشرف بإسناد حافلة لك بعد`;
+                    badgeEl.style.background = '#fef3c7'; badgeEl.style.color = '#92400e'; badgeEl.style.borderColor = '#fcd34d';
+                    selectEl.innerHTML = `<option value="__UNASSIGNED__">غير مسند</option>`; selectEl.value = '__UNASSIGNED__';
+                }
+            } catch (error) {
+                console.error('DRIVER BUS ASSIGNMENT ERROR:', error);
+                assignedDriverBus = '';
+                badgeEl.textContent = 'تعذر تحميل الحافلة المسندة. تأكدي من تطبيق SQL 004.';
+            }
+            return assignedDriverBus;
+        }
+
+        // Fetches confirmed student bookings for the trip, enriches them with student coordinates/boarding status,
+        // and sorts passengers by Haversine proximity to the university.
+        function getRealPassengersOnly() {
+            const realBookings = UJRideCore.getAllBookings();
+            const students = UJRideCore.getAllStudents();
+            const savedStatuses = JSON.parse(localStorage.getItem(UJRideCore.KEYS.BOARDING_STATUS) || '{}');
+
+            const activeReal = realBookings
+                .filter((b) => b.status !== 'ملغاة' && b.status !== 'cancelled')
+                .map((b, idx) => {
+                    const matchedStudent = students.find((s) => s.id === String(b.studentId || '').trim()) || {};
+                    const dist = UJRideCore.normalizeDistrict(b.district || matchedStudent.district);
+                    const defCoords = UJRideCore.DISTRICT_COORDS[dist] || [21.5920, 39.1950];
+                    const id = String(b.id || `REAL-${idx}`);
+                    return {
+                        id,
+                        studentName: b.studentName || matchedStudent.name || 'طالبة جامعة جدة',
+                        studentId: b.studentId || matchedStudent.id || '—',
+                        district: dist,
+                        homeAddress: b.homeAddress || matchedStudent.homeAddress || 'موقع المنزل المسجل',
+                        lat: Number(b.lat ?? matchedStudent.lat ?? defCoords[0]),
+                        lng: Number(b.lng ?? matchedStudent.lng ?? defCoords[1]),
+                        busNumber: String(b.busNumber || b.bus || '').trim(),
+                        time: b.time || '07:15 ص',
+                        seat: b.seat || 'B-04',
+                        boardingStatus: savedStatuses[id] || b.boardingStatus || 'بانتظار الصعود'
+                    };
+                });
+
+            return activeReal.sort((a, b) => {
+                const distA = UJRideCore.haversineKm([a.lat, a.lng], UJRideCore.UNIVERSITY_NODE.coords);
+                const distB = UJRideCore.haversineKm([b.lat, b.lng], UJRideCore.UNIVERSITY_NODE.coords);
+                return distB - distA;
+            });
+        }
+
+        // Updates a student's boarding state ('Boarded' vs 'Waiting') and syncs it across all booking records.
+        function setBoardingStatus(passengerId, newStatus) {
+            const savedStatuses = JSON.parse(localStorage.getItem(UJRideCore.KEYS.BOARDING_STATUS) || '{}');
+            savedStatuses[passengerId] = newStatus;
+            localStorage.setItem(UJRideCore.KEYS.BOARDING_STATUS, JSON.stringify(savedStatuses));
+
+            [UJRideCore.KEYS.BOOKINGS, UJRideCore.KEYS.LEGACY_BOOKINGS].forEach((key) => {
+                const arr = JSON.parse(localStorage.getItem(key) || '[]');
+                let changed = false;
+                const updated = arr.map((item) => {
+                    if (String(item.id) === String(passengerId)) {
+                        changed = true;
+                        return { ...item, boardingStatus: newStatus };
+                    }
+                    return item;
+                });
+                if (changed) localStorage.setItem(key, JSON.stringify(updated));
+            });
+
+            const activeBooking = JSON.parse(localStorage.getItem(UJRideCore.KEYS.ACTIVE_BOOKING) || 'null');
+            if (activeBooking && String(activeBooking.id) === String(passengerId)) {
+                activeBooking.boardingStatus = newStatus;
+                localStorage.setItem(UJRideCore.KEYS.ACTIVE_BOOKING, JSON.stringify(activeBooking));
+            }
+
+            showDriverToast(`تم تحديث حالة الصعود إلى: "${newStatus}"`);
+            renderPassengersTable();
+        }
+
+        // Dispatches a 'bus approaching' alert entry to DRIVER_ALERTS in localStorage for student/supervisor visibility.
+        function notifyStudentApproaching(studentName, busNumber) {
+            const alerts = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVER_ALERTS) || '[]');
+            alerts.unshift({
+                id: 'AL-' + Date.now(),
+                text: `حافلة ${busNumber} تقترب الآن من منزل الطالبة (${studentName}).`,
+                time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
+            });
+            localStorage.setItem(UJRideCore.KEYS.DRIVER_ALERTS, JSON.stringify(alerts.slice(0, 20)));
+            showDriverToast(`تم إرسال تنبيه اقتراب الحافلة (${busNumber}) إلى الطالبة ${studentName}.`);
+        }
+
+        // Marks the assigned bus trip as 'In Transit' and displays a confirmation toast to the driver.
+        function startSelectedTrip() {
+            if (!assignedDriverBus) {
+                showDriverToast('لا يمكنك بدء رحلة قبل إسناد حافلة لكِ من قِبل المشرف.');
+                return;
+            }
+            localStorage.setItem('ujride_active_trip_bus', JSON.stringify({
+                bus: assignedDriverBus,
+                startedAt: new Date().toISOString()
+            }));
+            showDriverToast(`تم إعلان انطلاق الرحلة لحافلة (${assignedDriverBus}) وتحديث حالة التتبع المباشر.`);
+        }
+
+        let toastTimer = null;
+        // Displays a temporary floating notification banner on the driver dashboard.
+        function showDriverToast(msg) {
+            const el = document.getElementById('driverToast');
+            el.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${msg}`;
+            el.style.display = 'block';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                el.style.display = 'none';
+            }, 4500);
+        }
+
+        // Filters and renders the passenger manifest table with live boarded/pending counters and action buttons.
+        function renderPassengersTable() {
+            const query = (document.getElementById('passengerSearch').value || '').trim().toLowerCase();
+            const tbody = document.getElementById('boardingTableBody');
+
+            if (!assignedDriverBus) {
+                document.getElementById('totalPassengersCount').textContent = 0;
+                document.getElementById('boardedPassengersCount').textContent = 0;
+                document.getElementById('pendingPassengersCount').textContent = 0;
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">بانتظار إسناد حافلة من لوحة المشرف لعرض كشف الطالبات.</td></tr>`;
+                return;
+            }
+
+            const all = getRealPassengersOnly();
+            const filtered = all.filter((p) => {
+                const matchesBus = p.busNumber === assignedDriverBus;
+                const haystack = `${p.studentName} ${p.studentId} ${p.district} ${p.homeAddress} ${p.busNumber} ${p.seat}`.toLowerCase();
+                const matchesQuery = !query || haystack.includes(query);
+                return matchesBus && matchesQuery;
+            });
+
+            const boardedCount = filtered.filter((p) => p.boardingStatus === 'صعدت الحافلة').length;
+            const pendingCount = filtered.length - boardedCount;
+
+            document.getElementById('totalPassengersCount').textContent = filtered.length;
+            document.getElementById('boardedPassengersCount').textContent = boardedCount;
+            document.getElementById('pendingPassengersCount').textContent = pendingCount;
+
+            if (!filtered.length) {
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">لا توجد حجوزات طالبات مسجلة على حافلة ${assignedDriverBus} حالياً.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((p) => {
+                let chipClass = 'chip-waiting';
+                if (p.boardingStatus === 'صعدت الحافلة') chipClass = 'chip-boarded';
+                else if (p.boardingStatus === 'لم تحضر') chipClass = 'chip-absent';
+
+                return `
+                    <tr>
+                        <td><strong>${p.studentName}</strong></td>
+                        <td>${p.studentId}</td>
+                        <td>
+                            <div style="font-weight:800; color:var(--primary-dark);">${p.district}</div>
+                            <div style="font-size:12px; color:var(--text-muted);">${p.homeAddress}</div>
+                        </td>
+                        <td>${p.busNumber} • ${p.time}</td>
+                        <td><strong>${p.seat}</strong></td>
+                        <td><span class="status-chip ${chipClass}">${p.boardingStatus}</span></td>
+                        <td>
+                            <button type="button" class="board-btn" data-action="board" data-id="${encodeURIComponent(p.id)}">
+                                <i class="fa-solid fa-check"></i> صعدت
+                            </button>
+                            <button type="button" class="absent-btn" data-action="absent" data-id="${encodeURIComponent(p.id)}">
+                                غياب
+                            </button>
+                            <button type="button" class="notify-btn" data-action="notify" data-name="${encodeURIComponent(p.studentName)}" data-bus="${encodeURIComponent(p.busNumber)}" title="تنبيه بقرب الوصول">
+                                <i class="fa-regular fa-bell"></i> تنبيه
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            tbody.querySelectorAll('button[data-action]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const action = btn.dataset.action;
+                    if (action === 'board') {
+                        setBoardingStatus(decodeURIComponent(btn.dataset.id), 'صعدت الحافلة');
+                    } else if (action === 'absent') {
+                        setBoardingStatus(decodeURIComponent(btn.dataset.id), 'لم تحضر');
+                    } else if (action === 'notify') {
+                        notifyStudentApproaching(decodeURIComponent(btn.dataset.name), decodeURIComponent(btn.dataset.bus));
+                    }
+                });
+            });
+        }
+
+        // Clears driver session keys and redirects to login.html.
+        async function logoutUser(e) {
+            e.preventDefault();
+            if (window.UJRideSupabase) await window.UJRideSupabase.auth.signOut();
+            UJRideCore.clearSession();
+            window.location.replace('login.html');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const u = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            if (u && u.name) document.getElementById('driverHeaderName').textContent = u.name;
+            resolveDriverAssignedBus().then(renderPassengersTable);
+
+            window.addEventListener('storage', (ev) => {
+                if (ev.key === UJRideCore.KEYS.DRIVERS || ev.key === UJRideCore.KEYS.BOOKINGS) {
+                    renderPassengersTable();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

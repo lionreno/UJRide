@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UjRide - لوحة المشرف</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        .sup-kpis {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 22px;
+        }
+        .sup-kpi-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+        }
+        .sup-kpi-title { font-size: 12.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; }
+        .sup-kpi-val { font-size: 24px; font-weight: 800; color: var(--primary-dark); }
+        .fleet-map-card {
+            background: #fff;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+            margin-bottom: 22px;
+        }
+        .fleet-map-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .live-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            background: #dcfce7;
+            color: #166534;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 800;
+        }
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #16a34a;
+            animation: pulseDot 1.4s infinite;
+        }
+        @keyframes pulseDot {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(1.3); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        .bus-filter-pills {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .bus-pill-btn {
+            border: 1.5px solid #dfd3ec;
+            background: #faf6fe;
+            color: var(--primary-dark);
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .bus-pill-btn.active {
+            background: var(--primary-dark);
+            color: #fff;
+            border-color: var(--primary-dark);
+        }
+        #supervisorFleetMap {
+            height: 360px;
+            width: 100%;
+            border-radius: 13px;
+            border: 1.5px solid #dfd3ec;
+            z-index: 1;
+        }
+        .bus-map-pin {
+            background: #3b115e;
+            color: #fff;
+            border: 2.5px solid #fff;
+            border-radius: 999px;
+            padding: 4px 9px;
+            font-size: 11px;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .bus-map-pin.marwa { background: #581c87; }
+        .bus-map-pin.safa { background: #1e40af; }
+        .uni-map-pin {
+            background: #166534;
+            color: #fff;
+            border: 2.5px solid #fff;
+            border-radius: 999px;
+            padding: 5px 10px;
+            font-size: 11px;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+        }
+        .sup-grid {
+            display: grid;
+            grid-template-columns: 1.35fr 0.95fr;
+            gap: 20px;
+            align-items: start;
+        }
+        .fleet-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: right;
+            font-size: 13.5px;
+        }
+        .fleet-table thead tr { background: var(--primary-dark); color: #fff; }
+        .fleet-table th, .fleet-table td { padding: 12px 13px; border-bottom: 1px solid #ede5f5; }
+        .fleet-table tbody tr { cursor: pointer; transition: background 0.15s; }
+        .fleet-table tbody tr:hover { background: #faf5ff; }
+        .drivers-assign-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: right;
+            font-size: 13.5px;
+        }
+        .drivers-assign-table thead tr { background: #4a1578; color: #fff; }
+        .drivers-assign-table th, .drivers-assign-table td { padding: 12px 13px; border-bottom: 1px solid #ede5f5; vertical-align: middle; }
+        .assign-select {
+            padding: 7px 11px;
+            border-radius: 8px;
+            border: 1.5px solid #d8c7eb;
+            background: #faf7fd;
+            color: var(--primary-dark);
+            font-weight: 800;
+            font-family: inherit;
+        }
+        .assign-save-btn {
+            background: var(--primary-dark);
+            color: #fff;
+            border: none;
+            padding: 7px 13px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .assign-save-btn:hover { background: var(--primary-main); }
+        .assign-toast {
+            display: none;
+            background: #dcfce7;
+            color: #166534;
+            border: 1.5px solid #bbf7d0;
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-bottom: 12px;
+            font-size: 13px;
+            font-weight: 800;
+        }
+        .occ-bar-bg {
+            width: 100%;
+            height: 8px;
+            background: #ede5f5;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        .occ-bar-fill { height: 100%; background: var(--primary-main); border-radius: 999px; }
+        .pill-active {
+            background: #dcfce7;
+            color: #166534;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 800;
+            display: inline-block;
+        }
+        .alert-box {
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: #faf6ff;
+            border-right: 4px solid var(--primary-main);
+            margin-bottom: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+        .cluster-card {
+            background: #f8f5fc;
+            border: 1px solid #e2d4f0;
+            border-radius: 10px;
+            padding: 11px 13px;
+            margin-bottom: 10px;
+            font-size: 12.5px;
+        }
+        @media (max-width: 1050px) {
+            .sup-kpis { grid-template-columns: repeat(2, 1fr); }
+            .sup-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 560px) {
+            .sup-kpis { grid-template-columns: 1fr; }
+        }
+    </style>
+<script>
+(function(){
+  try {
+    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    if (!user || user.role !== 'supervisor') window.location.replace('login.html');
+  } catch (_) { window.location.replace('login.html'); }
+})();
+</script>
+</head>
+<body>
+    <div class="app-container">
+        <aside class="sidebar">
+            <div class="logo-area">
+                <h2>UjRide</h2>
+                <p>منصة النقل الجامعي الذكي - جامعة جدة</p>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">بوابة المشرف</div>
+                <a href="supervisor-home.html" class="menu-item"><i class="fa-solid fa-house"></i><span>الصفحة الرئيسية</span></a>
+                <a href="supervisor.html" class="menu-item active"><i class="fa-solid fa-chart-line"></i><span>متابعة الأسطول والرحلات</span></a>
+                <a href="supervisor-students.html" class="menu-item"><i class="fa-solid fa-users"></i><span>سجل الطالبات والجداول</span></a>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">الحساب</div>
+                <a href="login.html" onclick="logoutUser(event)" class="menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>تسجيل الخروج</span></a>
+            </div>
+        </aside>
+
+        <main>
+            <header>
+                <div class="search-box">
+                    <i class="fa-solid fa-chart-line" style="color: var(--primary-dark); font-size: 18px;"></i>
+                    <span style="font-weight: 800; color: var(--primary-dark); font-size: 14.5px;">UjRide — لوحة المشرف</span>
+                </div>
+                <div class="user-info">
+                    <div style="text-align:left;">
+                        <div id="supHeaderName" style="font-weight:800; color:var(--primary-dark); font-size:14px;">إشراف النقل الجامعي</div>
+                        <div id="supHeaderSub" style="font-size:11.5px; color:var(--text-muted); font-weight:600;">جامعة جدة - فرع الفيصلية</div>
+                    </div>
+                    <div class="avatar-circle"><i class="fa-solid fa-user-shield"></i></div>
+                </div>
+            </header>
+
+            <div class="content-area">
+                <h1 class="page-title">لوحة المشرف</h1>
+
+                <div class="sup-kpis">
+                    <div class="sup-kpi-card">
+                        <div class="sup-kpi-title">الحافلات العاملة</div>
+                        <div id="supActiveFleetCount" class="sup-kpi-val">0 / 0</div>
+                    </div>
+                    <div class="sup-kpi-card">
+                        <div class="sup-kpi-title">الطالبات المسجلات</div>
+                        <div id="supRegisteredStudents" class="sup-kpi-val">0</div>
+                    </div>
+                    <div class="sup-kpi-card">
+                        <div class="sup-kpi-title">إجمالي الحجوزات النشطة</div>
+                        <div id="supTotalBookings" class="sup-kpi-val">0</div>
+                    </div>
+                    <div class="sup-kpi-card">
+                        <div class="sup-kpi-title">متوسط إشغال الحافلات</div>
+                        <div id="supAvgOccupancy" class="sup-kpi-val">0%</div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-bottom: 22px;">
+                    <h3 style="margin:0 0 6px 0; color:var(--primary-dark); font-size:18px;">
+                        <i class="fa-solid fa-id-badge"></i> توزيع السائقين على الحافلات
+                    </h3>
+                    <p style="margin:0 0 14px 0; font-size:13px; color:var(--text-muted); font-weight:600;">
+                        اختر الحافلة لكل سائق مسجل ليتم إسنادها تلقائياً في بوابة السائق وكشف الصعود والمسار.
+                    </p>
+                    <div id="driverAssignToast" class="assign-toast"></div>
+                    <div style="overflow-x:auto;">
+                        <table class="drivers-assign-table">
+                            <thead>
+                                <tr>
+                                    <th>اسم السائق</th>
+                                    <th>الرقم الوظيفي</th>
+                                    <th>الحافلة الحالية</th>
+                                    <th>إسناد حافلة جديدة</th>
+                                    <th>حفظ التوزيع</th>
+                                </tr>
+                            </thead>
+                            <tbody id="driversAssignmentBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="fleet-map-card">
+                    <div class="fleet-map-header">
+                        <div>
+                            <h3 style="margin:0 0 4px 0; color:var(--primary-dark); font-size:18px;">
+                                <i class="fa-solid fa-map-location-dot"></i> خريطة التتبع المباشر للحافلات
+                            </h3>
+                            <div style="font-size:12.5px; color:var(--text-muted); font-weight:700;">
+                                اضغط على أي حافلة في الخريطة أو الجدول لعرض موقعها الفعلي ونقطة وصولها الحالية
+                            </div>
+                        </div>
+                        <span class="live-indicator">
+                            <span class="live-dot"></span> تحديث مباشر من السائقين
+                        </span>
+                    </div>
+
+                    <div class="bus-filter-pills" id="busFilterPillsContainer"></div>
+
+                    <div id="supervisorFleetMap"></div>
+                </div>
+
+                <div class="sup-grid">
+                    <div class="card">
+                        <h3 style="margin:0 0 14px 0; color:var(--primary-dark); font-size:18px;">حالة الحافلات والمسارات </h3>
+                        <div style="overflow-x:auto;">
+                            <table class="fleet-table">
+                                <thead>
+                                    <tr>
+                                        <th>الحافلة</th>
+                                        <th>المسار والموقع الحالي</th>
+                                        <th>الموعد</th>
+                                        <th>الإشغال</th>
+                                        <th>الحالة</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="supervisorFleetBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="card">
+                            <h3 style="margin:0 0 12px 0; color:var(--primary-dark); font-size:17px;">
+                                <i class="fa-solid fa-object-group"></i> نقاط ومواعيد التجمع 
+                            </h3>
+                            <div id="spatialClustersContainer"></div>
+                        </div>
+
+                        <div class="card">
+                            <h3 style="margin:0 0 14px 0; color:var(--primary-dark); font-size:17px;">تنبيهات العمليات المباشرة</h3>
+                            <div id="supervisorAlertsList"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/buses-data.js"></script>
+    <script src="js/streets-data.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/ujride-core.js"></script>
+    <script>
+        let fleetMap = null;
+        let busMarkers = {};
+        let selectedFilterBus = 'ALL';
+
+        let supervisorDriverRows = [];
+        let supervisorAssignments = {};
+
+        async function renderDriversAssignmentTable() {
+            const tbody = document.getElementById('driversAssignmentBody');
+            if (!tbody) return;
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;">جارٍ تحميل السائقين والتوزيع...</td></tr>';
+            try {
+                const { data: sessionData, error: sessionError } = await UJRideSupabase.auth.getSession();
+                const session = sessionData?.session;
+                if (sessionError || !session?.access_token) throw new Error('انتهت الجلسة. سجّلي الدخول مجدداً.');
+                const { data, error } = await UJRideSupabase.functions.invoke('list-drivers', {
+                    headers: { Authorization: `Bearer ${session.access_token}` }
+                });
+                if (error || !data?.ok || !Array.isArray(data.drivers)) throw new Error(data?.error || 'تعذر تحميل السائقين.');
+                supervisorDriverRows = data.drivers.filter(d => d.approvalStatus === 'approved');
+                const { data: assigned, error: assignError } = await UJRideSupabase.rpc('get_supervisor_bus_assignments');
+                if (assignError) throw assignError;
+                supervisorAssignments = Object.fromEntries((assigned || []).map(a => [String(a.driver_login_identifier), a.bus_number]));
+                const busOptionsHtml = [`<option value="">— اختر حافلة —</option>`]
+                    .concat((UJRideCore.FLEET_POOL || []).map(b => {
+                        const area = b.districtShort || (b.district && b.district.includes('المروة') ? 'حي المروة' : 'حي الصفا');
+                        return `<option value="${b.busNumber}">${b.busNumber} (${area})</option>`;
+                    })).join('');
+                if (!supervisorDriverRows.length) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;">لا يوجد سائقون معتمدون حالياً.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = supervisorDriverRows.map((drv, idx) => {
+                    const currentBus = supervisorAssignments[String(drv.id)] || '';
+                    return `<tr>
+                        <td><strong>${escapeAssignmentHtml(drv.name || 'سائق')}</strong></td>
+                        <td>${escapeAssignmentHtml(drv.id)}</td>
+                        <td>${currentBus ? `<strong>${escapeAssignmentHtml(currentBus)}</strong>` : '<span style="color:#b91c1c;font-weight:700;">غير مسند</span>'}</td>
+                        <td><select id="driverBusSelect_${idx}" class="assign-select">${busOptionsHtml}</select></td>
+                        <td><button type="button" class="assign-save-btn" onclick="assignBusToDriver(${idx})"><i class="fa-solid fa-check"></i> اعتماد</button></td>
+                    </tr>`;
+                }).join('');
+                supervisorDriverRows.forEach((drv, idx) => {
+                    const sel = document.getElementById(`driverBusSelect_${idx}`);
+                    if (sel) sel.value = supervisorAssignments[String(drv.id)] || '';
+                });
+            } catch (error) {
+                console.error('DRIVER ASSIGNMENT LOAD ERROR:', error);
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;color:#b91c1c;">${escapeAssignmentHtml(error.message || 'تعذر تحميل التوزيع. تأكدي من تطبيق ملف SQL 004.')}</td></tr>`;
+            }
+        }
+
+        function escapeAssignmentHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+        }
+
+        async function assignBusToDriver(driverIndex) {
+            const driver = supervisorDriverRows[driverIndex];
+            const selectEl = document.getElementById(`driverBusSelect_${driverIndex}`);
+            if (!driver || !selectEl) return;
+            if (!selectEl.value) {
+                alert('اختاري حافلة قبل اعتماد التوزيع.');
+                return;
+            }
+            const buttons = document.querySelectorAll('.assign-save-btn');
+            buttons.forEach(b => b.disabled = true);
+            try {
+                const { data, error } = await UJRideSupabase.rpc('assign_driver_to_bus', {
+                    p_driver_login_identifier: String(driver.id),
+                    p_bus_number: selectEl.value
+                });
+                if (error) throw error;
+                if (!data?.ok) throw new Error('لم يتم حفظ إسناد الحافلة.');
+                const toast = document.getElementById('driverAssignToast');
+                toast.textContent = `تم إسناد الحافلة (${data.bus_number}) للسائق (${data.driver_name}) بنجاح.`;
+                toast.style.display = 'block';
+                await renderDriversAssignmentTable();
+                renderSupervisorDashboard();
+                setTimeout(() => { toast.style.display = 'none'; }, 4000);
+            } catch (error) {
+                console.error('ASSIGN BUS ERROR:', error);
+                alert(error.message || 'تعذر حفظ التوزيع. تأكدي من تطبيق ملف SQL 004.');
+            } finally {
+                buttons.forEach(b => b.disabled = false);
+            }
+        }
+
+        // Renders interactive filter pills for focusing the live fleet map on all buses or a specific bus ID.
+        function renderBusFilterPills() {
+            const container = document.getElementById('busFilterPillsContainer');
+            if (!container) return;
+            const totalCount = UJRideCore.FLEET_POOL.length;
+            const allBtn = `<button type="button" class="bus-pill-btn ${selectedFilterBus === 'ALL' ? 'active' : ''}" onclick="focusFleetBus('ALL', this)">عرض كل الحافلات (${totalCount})</button>`;
+            const busBtns = UJRideCore.FLEET_POOL.map((b) => {
+                const shortArea = b.district.includes('المروة') ? 'المروة' : 'الصفا';
+                const activeCls = selectedFilterBus === b.busNumber ? 'active' : '';
+                return `<button type="button" class="bus-pill-btn ${activeCls}" onclick="focusFleetBus('${b.busNumber}', this)">${b.busNumber} (${shortArea})</button>`;
+            }).join('');
+            container.innerHTML = allBtn + busBtns;
+        }
+
+        // Combines static FLEET_POOL metadata, live driver GPS telemetry (LIVE_FLEET), assigned drivers,
+        // and Dijkstra ETA calculations into a unified fleet state array.
+        function getMergedFleetState() {
+            const livePositions = JSON.parse(localStorage.getItem(UJRideCore.KEYS.LIVE_FLEET) || '{}');
+            const drivers = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVERS) || '[]');
+
+            return UJRideCore.FLEET_POOL.map((item) => {
+                const isMarwa = item.district.includes('المروة');
+                const shortest = UJRideCore.computeShortestPath(item.district);
+                const live = livePositions[item.busNumber];
+                const assignedDriver = drivers.find((d) => d.busNumber === item.busNumber);
+                const routeLabel = `${isMarwa ? 'حي المروة' : 'حي الصفا'} ← الفيصلية (${shortest.estimatedMinutes} د)`;
+
+                if (live && live.lat && live.lng) {
+                    return {
+                        bus: item.busNumber,
+                        districtKey: isMarwa ? 'marwa' : 'safa',
+                        route: routeLabel,
+                        time: item.departureTime,
+                        capacity: item.capacity,
+                        baseBooked: item.baseBooked,
+                        coords: [Number(live.lat), Number(live.lng)],
+                        currentStage: live.stage || 'في المسار',
+                        status: live.status || 'في المسار',
+                        driverName: (assignedDriver && assignedDriver.name) || live.driverName || item.driverDefault,
+                        source: live.source || 'مباشر من السائق',
+                        updatedTimeLabel: live.updatedTimeLabel || 'الآن',
+                        isLiveSynced: true
+                    };
+                }
+                return {
+                    bus: item.busNumber,
+                    districtKey: isMarwa ? 'marwa' : 'safa',
+                    route: routeLabel,
+                    time: item.departureTime,
+                    capacity: item.capacity,
+                    baseBooked: item.baseBooked,
+                    coords: item.coords,
+                    currentStage: `نقطة تجمع ${item.district}`,
+                    status: 'جاهزة للانطلاق',
+                    driverName: (assignedDriver && assignedDriver.name) || item.driverDefault,
+                    source: 'مسار مجدول',
+                    updatedTimeLabel: 'تلقائي',
+                    isLiveSynced: false
+                };
+            });
+        }
+
+        // Initializes the supervisor's Leaflet command map displaying the university hub and color-coded district corridors.
+        function initFleetMap() {
+            if (typeof L === 'undefined') return;
+            fleetMap = L.map('supervisorFleetMap').setView([21.5680, 39.1860], 12);
+
+            const esriLayer = L.tileLayer(
+                'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+                { attribution: '&copy; Esri', maxZoom: 19 }
+            );
+            const osmLayer = L.tileLayer(
+                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                { attribution: '&copy; OpenStreetMap', maxZoom: 19 }
+            );
+
+            let errCount = 0;
+            esriLayer.on('tileerror', () => {
+                errCount += 1;
+                if (errCount >= 3 && !fleetMap.hasLayer(osmLayer)) {
+                    fleetMap.removeLayer(esriLayer);
+                    osmLayer.addTo(fleetMap);
+                }
+            });
+            esriLayer.addTo(fleetMap);
+
+            const uniIcon = L.divIcon({
+                className: '',
+                html: `<div class="uni-map-pin"><i class="fa-solid fa-graduation-cap"></i> جامعة جدة - الفيصلية</div>`,
+                iconSize: [145, 28],
+                iconAnchor: [72, 14]
+            });
+            L.marker(UJRideCore.UNIVERSITY_NODE.coords, { icon: uniIcon })
+                .addTo(fleetMap)
+                .bindPopup('<b>جامعة جدة - فرع الفيصلية</b><br>نقطة الوصول النهائية');
+
+            const marwaPath = UJRideCore.computeShortestPath('حي المروة - جدة').coordsPath;
+            const safaPath = UJRideCore.computeShortestPath('حي الصفا - جدة').coordsPath;
+
+            L.polyline(marwaPath, { color: '#581c87', weight: 3.5, opacity: 0.6, dashArray: '6, 6' }).addTo(fleetMap);
+            L.polyline(safaPath, { color: '#1e40af', weight: 3.5, opacity: 0.6, dashArray: '6, 6' }).addTo(fleetMap);
+
+            updateFleetMarkers(true);
+            setTimeout(() => fleetMap.invalidateSize(), 150);
+        }
+
+        // Places and updates live bus markers with interactive status popups across the fleet map.
+        function updateFleetMarkers(fitAll) {
+            if (!fleetMap || typeof L === 'undefined') return;
+            const fleet = getMergedFleetState();
+            const boundsPoints = [UJRideCore.UNIVERSITY_NODE.coords];
+
+            fleet.forEach((b) => {
+                const iconHtml = `<div class="bus-map-pin ${b.districtKey}"><i class="fa-solid fa-bus"></i> ${b.bus}</div>`;
+                const busIcon = L.divIcon({
+                    className: '',
+                    html: iconHtml,
+                    iconSize: [84, 28],
+                    iconAnchor: [42, 14]
+                });
+
+                const popupHtml = `
+                    <div style="font-family:inherit; text-align:right; min-width:190px;">
+                        <strong style="color:#3b115e; font-size:14px;">حافلة ${b.bus}</strong><br>
+                        <span><b>المسار:</b> ${b.route}</span><br>
+                        <span><b>الموقع الحالي:</b> ${b.currentStage}</span><br>
+                        <span><b>السائق:</b> ${b.driverName}</span><br>
+                        <span style="font-size:11.5px; color:#166534;"><b>التحديث:</b> ${b.source} (${b.updatedTimeLabel})</span>
+                    </div>
+                `;
+
+                if (!busMarkers[b.bus]) {
+                    busMarkers[b.bus] = L.marker(b.coords, { icon: busIcon }).addTo(fleetMap).bindPopup(popupHtml);
+                } else {
+                    busMarkers[b.bus].setLatLng(b.coords).setIcon(busIcon).setPopupContent(popupHtml);
+                }
+
+                if (selectedFilterBus === 'ALL' || selectedFilterBus === b.bus) {
+                    if (!fleetMap.hasLayer(busMarkers[b.bus])) busMarkers[b.bus].addTo(fleetMap);
+                    boundsPoints.push(b.coords);
+                } else {
+                    if (fleetMap.hasLayer(busMarkers[b.bus])) fleetMap.removeLayer(busMarkers[b.bus]);
+                }
+            });
+
+            if (fitAll && boundsPoints.length > 1) {
+                fleetMap.fitBounds(boundsPoints, { padding: [32, 32] });
+            }
+        }
+
+        // Flies the map camera to a specific bus marker and opens its telemetry popup.
+        function focusFleetBus(busId, btnEl) {
+            selectedFilterBus = busId;
+            if (btnEl) {
+                document.querySelectorAll('.bus-pill-btn').forEach((b) => b.classList.remove('active'));
+                btnEl.classList.add('active');
+            }
+            updateFleetMarkers(busId === 'ALL');
+
+            if (busId !== 'ALL' && busMarkers[busId] && fleetMap) {
+                const latLng = busMarkers[busId].getLatLng();
+                fleetMap.setView(latLng, 14);
+                busMarkers[busId].openPopup();
+            }
+        }
+
+        // Aggregates confirmed student booking counts grouped by bus number.
+        function countRealBookingsByBus() {
+            const all = UJRideCore.getAllBookings();
+            const counts = {};
+            let totalReal = 0;
+            all.forEach((b) => {
+                if (b.status === 'ملغاة' || b.status === 'cancelled') return;
+                totalReal += 1;
+                const busNum = b.busNumber || b.bus || (UJRideCore.FLEET_POOL[0] && UJRideCore.FLEET_POOL[0].busNumber) || 'BUS-201';
+                counts[busNum] = (counts[busNum] || 0) + 1;
+            });
+            return { counts, totalReal };
+        }
+
+        // Master render loop for the supervisor portal: updates KPI cards, fleet capacity table,
+        // spatial-temporal student clusters, and real-time driver alerts.
+        function renderSupervisorDashboard() {
+            const { counts, totalReal } = countRealBookingsByBus();
+            const students = UJRideCore.getAllStudents();
+            const driverAlerts = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVER_ALERTS) || '[]');
+            const fleet = getMergedFleetState();
+
+            const activeFleetEl = document.getElementById('supActiveFleetCount');
+            if (activeFleetEl) {
+                activeFleetEl.textContent = `${fleet.length} / ${fleet.length}`;
+            }
+
+            document.getElementById('supRegisteredStudents').textContent = students.length;
+
+            const tbody = document.getElementById('supervisorFleetBody');
+            let totalBookedAll = 0;
+            let totalCapAll = 0;
+
+            tbody.innerHTML = fleet.map((item) => {
+                const booked = Math.min(item.capacity, item.baseBooked + (counts[item.bus] || 0));
+                const pct = item.capacity > 0 ? Math.round((booked / item.capacity) * 100) : 0;
+                totalBookedAll += booked;
+                totalCapAll += item.capacity;
+
+                const liveTag = item.isLiveSynced
+                    ? `<span style="font-size:11px; color:#166534; font-weight:800;">• بث حي (${item.updatedTimeLabel})</span>`
+                    : '';
+
+                return `
+                    <tr onclick="focusFleetBus('${item.bus}', null)" title="اضغط لتحديد موقع الحافلة على الخريطة">
+                        <td><strong>${item.bus}</strong></td>
+                        <td>
+                            <div style="font-weight:800; color:var(--primary-dark);">${item.route}</div>
+                            <div style="font-size:12px; color:var(--text-muted);">${item.currentStage} ${liveTag}</div>
+                        </td>
+                        <td>${item.time}</td>
+                        <td style="min-width:110px;">
+                            <span>${booked}/${item.capacity} (${pct}%)</span>
+                            <div class="occ-bar-bg"><div class="occ-bar-fill" style="width:${pct}%;"></div></div>
+                        </td>
+                        <td><span class="pill-active">${item.status}</span></td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('supTotalBookings').textContent = totalBookedAll;
+            document.getElementById('supAvgOccupancy').textContent = totalCapAll > 0
+                ? `${Math.round((totalBookedAll / totalCapAll) * 100)}%`
+                : '0%';
+
+            const clusters = UJRideCore.clusterStudentsSpatialTemporal(students, UJRideCore.getAllBookings());
+            const clusterBox = document.getElementById('spatialClustersContainer');
+            if (!clusters.length) {
+                clusterBox.innerHTML = `<div class="cluster-card">لا توجد مجموعات طالبات مسجلة حالياً.</div>`;
+            } else {
+                clusterBox.innerHTML = clusters.map((c) => `
+                    <div class="cluster-card">
+                        <div style="font-weight:800; color:var(--primary-dark);">${c.clusterId} (${c.students.length} طالبة)</div>
+                        <div style="color:var(--text-muted); margin-top:3px;">مركز الثقل: ${c.centroid.lat}, ${c.centroid.lng} • المسار: ${c.shortestPath.join(' ← ')}</div>
+                    </div>
+                `).join('');
+            }
+
+            const alertsContainer = document.getElementById('supervisorAlertsList');
+            const dynamicAlertHtml = driverAlerts.slice(0, 3).map((a) =>
+                `<div class="alert-box"><b>[${a.time}]</b> ${a.text}</div>`
+            ).join('');
+
+            alertsContainer.innerHTML = dynamicAlertHtml + `
+                <div class="alert-box">يوجد <b>${totalReal}</b> حجز نشط مسجل في كشوف الصعود الحالية.</div>
+                <div class="alert-box">تتلقى الخريطة تحديثات الموقع المباشرة من حافلات <b>حي الصفا</b> و<b>حي المروة</b>.</div>
+            `;
+
+            updateFleetMarkers(false);
+        }
+
+        // Clears supervisor session keys and redirects to login.html.
+        async function logoutUser(e) {
+            e.preventDefault();
+            if (window.UJRideSupabase) await window.UJRideSupabase.auth.signOut();
+            UJRideCore.clearSession();
+            window.location.replace('login.html');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const curSup = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_SUPERVISOR) || 'null');
+            const curUser = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            const supObj = curSup || (curUser && curUser.role === 'supervisor' ? curUser : null);
+            if (supObj) {
+                document.getElementById('supHeaderName').textContent = supObj.name || `مشرف (${supObj.id})`;
+                const parts = [supObj.zone || 'جامعة جدة - فرع الفيصلية'];
+                if (supObj.id) parts.push(`الرقم الوظيفي: ${supObj.id}`);
+                document.getElementById('supHeaderSub').textContent = parts.join(' • ');
+            }
+
+            renderDriversAssignmentTable();
+            renderBusFilterPills();
+            initFleetMap();
+            renderSupervisorDashboard();
+
+            window.addEventListener('storage', (ev) => {
+                if (ev.key === UJRideCore.KEYS.DRIVERS || ev.key === UJRideCore.KEYS.LIVE_FLEET || ev.key === UJRideCore.KEYS.DRIVER_ALERTS || ev.key === UJRideCore.KEYS.BOOKINGS) {
+                    renderDriversAssignmentTable();
+                    renderSupervisorDashboard();
+                }
+            });
+            setInterval(renderSupervisorDashboard, 3000);
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UjRide - مسار الحافلة وتحديث الموقع</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        .route-grid {
+            display: grid;
+            grid-template-columns: 1.4fr 0.9fr;
+            gap: 20px;
+            align-items: start;
+        }
+        .panel-box {
+            background: #fff;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+        }
+        #driverRouteMap {
+            height: 360px;
+            width: 100%;
+            border-radius: 12px;
+            border: 1.5px solid #dfd3ec;
+            z-index: 1;
+        }
+        .route-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 14px;
+        }
+        .r-btn {
+            background: var(--primary-soft);
+            color: var(--primary-dark);
+            border: none;
+            padding: 10px 15px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .r-btn.primary { background: var(--primary-dark); color: #fff; }
+        .r-btn.gps { background: #dcfce7; color: #166534; }
+        .stop-item {
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid #ede5f5;
+            margin-bottom: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+        .stop-item.active-stop {
+            background: #f4effa;
+            border-color: var(--primary-main);
+            color: var(--primary-dark);
+            font-weight: 800;
+        }
+        .stop-item.done-stop { color: #166534; background: #f0fdf4; }
+        .note-area {
+            width: 100%;
+            background: var(--input-bg);
+            border: 1.5px solid #e5dbee;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 13px;
+            box-sizing: border-box;
+            margin-top: 8px;
+        }
+        .sync-badge {
+            font-size: 12px;
+            font-weight: 800;
+            color: #166534;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            padding: 7px 11px;
+            border-radius: 9px;
+            margin-top: 10px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .assigned-bus-pill {
+            background: #f3e8ff;
+            color: var(--primary-dark);
+            border: 1.5px solid #d8b4fe;
+            padding: 7px 13px;
+            border-radius: 9px;
+            font-size: 13px;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        @media (max-width: 920px) {
+            .route-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+<script>
+(function(){
+  try {
+    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    if (!user || user.role !== 'driver') window.location.replace('login.html');
+  } catch (_) { window.location.replace('login.html'); }
+})();
+</script>
+</head>
+<body>
+    <div class="app-container">
+        <aside class="sidebar">
+            <div class="logo-area">
+                <h2>UjRide</h2>
+                <p>منصة النقل الجامعي الذكي - جامعة جدة</p>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">بوابة السائق</div>
+                <a href="driver-home.html" class="menu-item"><i class="fa-solid fa-house"></i><span>الصفحة الرئيسية</span></a>
+                <a href="driver.html" class="menu-item"><i class="fa-solid fa-clipboard-check"></i><span>تأكيد الصعود والركاب</span></a>
+                <a href="driver-route.html" class="menu-item active"><i class="fa-solid fa-route"></i><span>مسار الحافلة والموقع</span></a>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">الحساب</div>
+                <a href="login.html" onclick="logoutUser(event)" class="menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>تسجيل الخروج</span></a>
+            </div>
+        </aside>
+
+        <main>
+            <header>
+                <div class="search-box">
+                    <i class="fa-solid fa-route" style="color: var(--primary-dark); font-size: 18px;"></i>
+                    <span style="font-weight: 800; color: var(--primary-dark); font-size: 14.5px;">UjRide — مسار الحافلة</span>
+                </div>
+                <div class="user-info">
+                    <div style="text-align:left;">
+                        <div id="driverRouteUserName" style="font-weight:800; color:var(--primary-dark); font-size:14px;">كابتن الرحلة</div>
+                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600;">بث الموقع المباشر للمشرف والطالبات</div>
+                    </div>
+                    <div class="avatar-circle"><i class="fa-solid fa-bus"></i></div>
+                </div>
+            </header>
+
+            <div class="content-area">
+                <h1 class="page-title">مسار الحافلة وتحديث الموقع</h1>
+
+                <div class="route-grid">
+                    <div class="panel-box">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <span id="assignedRouteBusPill" class="assigned-bus-pill">
+                                    <i class="fa-solid fa-bus"></i> الحافلة المسندة: جاري التحميل...
+                                </span>
+                                <select id="routeBusSelect" style="display:none;"></select>
+                            </div>
+                            <span id="currentStageBadge" style="background:#dcfce7; color:#166534; padding:6px 12px; border-radius:999px; font-size:12px; font-weight:800;">جاري التحميل</span>
+                        </div>
+
+                        <div id="driverRouteMap"></div>
+
+                        <div class="route-controls">
+                            <button type="button" class="r-btn primary" onclick="advanceRouteStop()">
+                                <i class="fa-solid fa-location-arrow"></i> تأكيد الوصول للنقطة التالية
+                            </button>
+                            <button type="button" class="r-btn gps" onclick="broadcastRealGPS()">
+                                <i class="fa-solid fa-satellite-dish"></i> بث موقعي الفعلي (GPS)
+                            </button>
+                            <button type="button" class="r-btn" onclick="resetRouteStop()">
+                                <i class="fa-solid fa-rotate-left"></i> إعادة ضبط المسار
+                            </button>
+                        </div>
+                        <div id="liveSyncStatus" class="sync-badge">
+                            <i class="fa-solid fa-tower-broadcast"></i> الموقع متزامن لحظياً مع لوحة المشرف والطالبات
+                        </div>
+                    </div>
+
+                    <div class="panel-box">
+                        <h3 style="margin:0 0 12px 0; color:var(--primary-dark); font-size:16px;">محطات الاستلام والمسار الأقصر</h3>
+                        <div id="routeStopsList"></div>
+
+                        <div style="margin-top:16px; border-top:1px dashed #e5dbee; padding-top:14px;">
+                            <label for="roadNoteInput" style="font-size:13px; font-weight:800; color:var(--primary-dark); display:block;">ملاحظة طريق للمشرف / الركاب</label>
+                            <textarea id="roadNoteInput" rows="2" class="note-area" placeholder="مثال: ازدحام مروري خفيف عند التقاطع..."></textarea>
+                            <button type="button" class="r-btn" style="margin-top:8px;" onclick="saveRoadNote()">
+                                <i class="fa-regular fa-paper-plane"></i> إرسال الملاحظة
+                            </button>
+                            <div id="roadNoteMsg" style="font-size:12px; color:#166534; font-weight:800; margin-top:6px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/buses-data.js"></script>
+    <script src="js/streets-data.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/ujride-core.js"></script>
+    <script>
+        let rMap = null;
+        let rBusMarker = null;
+        let rLine = null;
+        let currentStops = [];
+        let activeStopIdx = 0;
+        let assignedRouteBus = '';
+
+        // Loads the active bus assignment saved by the supervisor in Supabase.
+        async function loadSupervisorAssignedBus() {
+            try {
+                const { data, error } = await UJRideSupabase.rpc('get_my_assigned_bus');
+                if (error) throw error;
+                assignedRouteBus = String(data || '').trim();
+            } catch (error) {
+                console.error('DRIVER ROUTE ASSIGNMENT ERROR:', error);
+                assignedRouteBus = '';
+            }
+            const pill = document.getElementById('assignedRouteBusPill');
+            const sel = document.getElementById('routeBusSelect');
+            if (assignedRouteBus) {
+                const busMeta = Array.isArray(UJRideCore.FLEET_POOL) ? UJRideCore.FLEET_POOL.find(b => b.busNumber === assignedRouteBus) : null;
+                const shortDistrict = (busMeta && busMeta.districtShort) || (busMeta && busMeta.district && busMeta.district.includes('المروة') ? 'حي المروة' : 'حي الصفا');
+                pill.innerHTML = `<i class="fa-solid fa-bus"></i> الحافلة المسندة: <strong>${assignedRouteBus}</strong> (${shortDistrict})`;
+                sel.innerHTML = `<option value="${assignedRouteBus}">${assignedRouteBus}</option>`; sel.value = assignedRouteBus;
+            } else {
+                pill.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> لم يتم إسناد حافلة من المشرف بعد';
+                sel.innerHTML = '';
+            }
+            return assignedRouteBus;
+        }
+
+        // Broadcasts the bus's live GPS coordinates, current stop stage, and status to LIVE_FLEET in localStorage
+        // so student and supervisor maps update in real time.
+        function publishBusPosition(busId, coords, stageTitle, statusText, sourceType) {
+            if (!busId) return;
+            const positions = JSON.parse(localStorage.getItem(UJRideCore.KEYS.LIVE_FLEET) || '{}');
+            const currentUser = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            positions[busId] = {
+                bus: busId,
+                lat: Number(coords[0]),
+                lng: Number(coords[1]),
+                stage: stageTitle,
+                status: statusText || 'في المسار',
+                driverName: (currentUser && currentUser.name) || 'كابتن الرحلة',
+                source: sourceType || 'مسار السائق',
+                updatedAt: new Date().toISOString(),
+                updatedTimeLabel: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            };
+            localStorage.setItem(UJRideCore.KEYS.LIVE_FLEET, JSON.stringify(positions));
+
+            const syncEl = document.getElementById('liveSyncStatus');
+            if (syncEl) {
+                syncEl.innerHTML = `<i class="fa-solid fa-tower-broadcast"></i> تم بث موقع <b>${busId}</b> للمشرف والطالبات الساعة ${positions[busId].updatedTimeLabel}`;
+            }
+        }
+
+        // Constructs the ordered stop sequence (District Origin -> Dijkstra Intermediate Nodes -> University Campus)
+        // for the driver's assigned bus.
+        async function buildRouteForBus() {
+            await loadSupervisorAssignedBus();
+            const bus = assignedRouteBus;
+            if (!bus) {
+                document.getElementById('currentStageBadge').textContent = 'بانتظار إسناد حافلة من المشرف';
+                document.getElementById('routeStopsList').innerHTML = `<div class="stop-item">لا توجد حافلة مسندة لهذا الحساب حالياً.</div>`;
+                return;
+            }
+
+            const students = UJRideCore.getAllStudents();
+            const busMeta = Array.isArray(UJRideCore.FLEET_POOL)
+                ? UJRideCore.FLEET_POOL.find((b) => b.busNumber === bus)
+                : null;
+
+            const districtName = (busMeta && busMeta.district) || 'حي الصفا - جدة';
+            const baseCoords = (busMeta && Array.isArray(busMeta.coords))
+                ? busMeta.coords
+                : (UJRideCore.DISTRICT_COORDS[districtName] || [21.5735, 39.1985]);
+
+            const matched = students.find((s) => s.district === districtName);
+            const homeCoords = matched && matched.lat && matched.lng ? [Number(matched.lat), Number(matched.lng)] : baseCoords;
+            const homeName = matched
+                ? `منزل الطالبة (${matched.homeAddress || districtName})`
+                : `منازل الطالبات في ${districtName}`;
+
+            const shortest = UJRideCore.computeShortestPath(districtName);
+            const midNodes = (shortest.path || []).slice(1, -1).map((nodeName) => ({
+                title: `${nodeName}`,
+                coords: (UJRideCore.NODE_COORDS && UJRideCore.NODE_COORDS[nodeName]) || [21.5645, 39.1895]
+            }));
+
+            currentStops = [
+                { title: `الانطلاق نحو ${districtName}`, coords: [Number((homeCoords[0] + 0.008).toFixed(5)), Number((homeCoords[1] + 0.006).toFixed(5))] },
+                { title: homeName, coords: homeCoords },
+                ...midNodes,
+                { title: `${UJRideCore.UNIVERSITY_NODE.name} (${shortest.estimatedMinutes} دقيقة)`, coords: UJRideCore.UNIVERSITY_NODE.coords }
+            ];
+            activeStopIdx = 0;
+            renderRouteView();
+        }
+
+        // Renders the interactive Leaflet route polyline, current bus marker, and sequential stop checklist.
+        function renderRouteView() {
+            if (!currentStops.length || !assignedRouteBus) return;
+            const bus = assignedRouteBus;
+            const stop = currentStops[activeStopIdx];
+            document.getElementById('currentStageBadge').textContent = `النقطة الحالية: ${stop.title}`;
+
+            const statusLabel = activeStopIdx === currentStops.length - 1 ? 'وصلت الجامعة' : 'في المسار';
+            publishBusPosition(bus, stop.coords, stop.title, statusLabel, 'تحديث السائق');
+
+            const listEl = document.getElementById('routeStopsList');
+            listEl.innerHTML = currentStops.map((s, i) => {
+                let cls = 'stop-item';
+                let icon = '<i class="fa-regular fa-circle"></i>';
+                if (i < activeStopIdx) {
+                    cls += ' done-stop';
+                    icon = '<i class="fa-solid fa-circle-check"></i>';
+                } else if (i === activeStopIdx) {
+                    cls += ' active-stop';
+                    icon = '<i class="fa-solid fa-bus"></i>';
+                }
+                return `<div class="${cls}">${icon}<span>${s.title}</span></div>`;
+            }).join('');
+
+            if (typeof L === 'undefined') return;
+            if (!rMap) {
+                rMap = L.map('driverRouteMap').setView(stop.coords, 13);
+                L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                    attribution: '&copy; Esri', maxZoom: 19
+                }).addTo(rMap);
+                rBusMarker = L.marker(stop.coords).addTo(rMap);
+            }
+
+            if (rLine) rMap.removeLayer(rLine);
+            const latLngs = currentStops.map((x) => x.coords);
+            rLine = L.polyline(latLngs, { color: '#581c87', weight: 5, dashArray: '8, 6' }).addTo(rMap);
+            rBusMarker.setLatLng(stop.coords).bindPopup(`<b>موقع الحافلة (${bus}):</b><br>${stop.title}`).openPopup();
+            rMap.fitBounds(rLine.getBounds(), { padding: [28, 28] });
+            setTimeout(() => rMap.invalidateSize(), 120);
+        }
+
+        // Advances the bus to the next scheduled stop along the route and broadcasts the updated position.
+        function advanceRouteStop() {
+            if (!currentStops.length) return;
+            activeStopIdx = (activeStopIdx + 1) % currentStops.length;
+            renderRouteView();
+        }
+
+        // Reads actual hardware GPS coordinates via navigator.geolocation and publishes them to LIVE_FLEET.
+        function broadcastRealGPS() {
+            const bus = assignedRouteBus;
+            if (!bus) return;
+            if (!navigator.geolocation) {
+                alert('المتصفح لا يدعم تحديد الموقع الجغرافي GPS.');
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const realCoords = [Number(pos.coords.latitude.toFixed(5)), Number(pos.coords.longitude.toFixed(5))];
+                    publishBusPosition(bus, realCoords, 'موقع GPS فعلي مباشر للسائق', 'في المسار (GPS)', 'GPS حي');
+                    if (rMap && rBusMarker) {
+                        rBusMarker.setLatLng(realCoords).bindPopup(`<b>موقع GPS الفعلي (${bus})</b>`).openPopup();
+                        rMap.setView(realCoords, 15);
+                    }
+                    document.getElementById('currentStageBadge').textContent = 'النقطة الحالية: موقع GPS مباشر';
+                },
+                () => {
+                    alert('تعذر قراءة موقع GPS من الجهاز، تأكد من تفعيل أذونات الموقع.');
+                }
+            );
+        }
+
+        // Resets the route progress back to the starting point (Stop 0) and broadcasts the reset position.
+        function resetRouteStop() {
+            activeStopIdx = 0;
+            renderRouteView();
+        }
+
+        // Saves a driver traffic/road condition alert to DRIVER_ALERTS for the supervisor dashboard.
+        function saveRoadNote() {
+            const txt = document.getElementById('roadNoteInput').value.trim();
+            if (!txt) return;
+            const busLabel = assignedRouteBus || 'سائق';
+            const alerts = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVER_ALERTS) || '[]');
+            alerts.unshift({
+                id: 'NOTE-' + Date.now(),
+                text: `ملاحظة سائق (${busLabel}): ${txt}`,
+                time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
+            });
+            localStorage.setItem(UJRideCore.KEYS.DRIVER_ALERTS, JSON.stringify(alerts.slice(0, 20)));
+            document.getElementById('roadNoteMsg').textContent = 'تم إرسال الملاحظة إلى لوحة المشرف.';
+            document.getElementById('roadNoteInput').value = '';
+        }
+
+        // Terminates the driver session and redirects to login.html.
+        async function logoutUser(e) {
+            e.preventDefault();
+            if (window.UJRideSupabase) await window.UJRideSupabase.auth.signOut();
+            UJRideCore.clearSession();
+            window.location.replace('login.html');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const u = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            if (u && u.name) document.getElementById('driverRouteUserName').textContent = u.name;
+            buildRouteForBus();
+
+            window.addEventListener('storage', (ev) => {
+                if (ev.key === UJRideCore.KEYS.DRIVERS) {
+                    buildRouteForBus();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

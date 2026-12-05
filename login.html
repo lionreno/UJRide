@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UjRide - تسجيل الدخول</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .login-wrapper {
+            min-height: 100vh;
+            background: linear-gradient(rgba(59, 19, 97, 0.45), rgba(59, 19, 97, 0.55)),
+                        url('bus.jpg') center/cover no-repeat;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 60px;
+            padding: 20px;
+            flex-wrap: wrap;
+        }
+        .login-box {
+            background: #ffffff;
+            width: 100%;
+            max-width: 430px;
+            padding: 38px 35px;
+            border-radius: 16px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            box-sizing: border-box;
+        }
+        .login-box h2 { color: var(--primary-dark); text-align: center; margin-bottom: 22px; font-weight: 800; }
+        .form-control-custom {
+            width: 100%; background-color: var(--input-bg); border: none;
+            padding: 13px 15px; border-radius: 8px; margin-bottom: 16px; outline: none; font-size: 15px;
+            box-sizing: border-box; font-family: inherit;
+        }
+        .brand-box {
+            text-align: center; color: var(--primary-dark);
+            background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(6px);
+            padding: 40px 50px; border-radius: 20px;
+        }
+        .login-error {
+            background-color: #fee2e2;
+            color: #b91c1c;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            display: none;
+        }
+        .login-success {
+            background-color: #dcfce7;
+            color: #166534;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            display: none;
+        }
+        .staff-reg-box {
+            display: none;
+            background: #f9f5fc;
+            border: 1.5px solid #e2d4f0;
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 16px;
+        }
+        .staff-reg-title {
+            font-size: 13.5px;
+            font-weight: 800;
+            color: var(--primary-dark);
+            margin-bottom: 10px;
+        }
+        .driver-assignment-note {
+            font-size: 12px;
+            color: var(--primary-dark);
+            background: #f3e8ff;
+            border: 1px solid #e2d4f0;
+            border-radius: 8px;
+            padding: 9px 11px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .secondary-reg-btn {
+            display: block;
+            width: 100%;
+            text-align: center;
+            margin-top: 12px;
+            padding: 11px;
+            border: 1.5px solid #d1c4e0;
+            border-radius: 10px;
+            background: #ffffff;
+            color: var(--primary-dark);
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 14px;
+            cursor: pointer;
+            font-family: inherit;
+            box-sizing: border-box;
+        }
+        .secondary-reg-btn:hover { background: #f6effc; }
+    </style>
+</head>
+<body>
+    <div class="login-wrapper">
+        <div class="login-box">
+            <h2 id="formTitle">تسجيل الدخول</h2>
+            <div id="loginError" class="login-error"></div>
+            <div id="loginSuccess" class="login-success"></div>
+            <form id="loginForm" onsubmit="handleLogin(event)" autocomplete="off">
+                <label for="roleSelect" style="font-weight:700; color:var(--text-muted); display:block; margin-bottom:6px;">نوع الحساب</label>
+                <select id="roleSelect" class="form-control-custom" onchange="onRoleChanged()">
+                    <option value="index.html">بوابة الطالبة (جامعة جدة)</option>
+                    <option value="driver.html">بوابة السائق</option>
+                    <option value="supervisor.html">لوحة مشرف النقل</option>
+                </select>
+
+                <div id="staffRegisterFields" class="staff-reg-box">
+                    <div id="staffRegHeading" class="staff-reg-title">إنشاء حساب جديد</div>
+
+                    <label for="staffNameInput" style="font-weight:700; color:var(--text-muted); display:block; margin-bottom:6px; font-size:13.5px;">الاسم الكامل</label>
+                    <input id="staffNameInput" type="text" class="form-control-custom" placeholder="أدخل الاسم الكامل" style="background:#fff; margin-bottom:12px;">
+
+                    <div id="driverExtraFields" style="display:none;">
+                        <div class="driver-assignment-note">
+                            <i class="fa-solid fa-user-shield"></i> يتم إسناد الحافلة وتوزيع السائقين من قِبل مشرف النقل بعد إنشاء الحساب.
+                        </div>
+                    </div>
+
+                    <div id="supervisorExtraFields" style="display:none;">
+                        <label for="supervisorZoneSelect" style="font-weight:700; color:var(--text-muted); display:block; margin-bottom:6px; font-size:13.5px;">قطاع الإشراف</label>
+                        <select id="supervisorZoneSelect" class="form-control-custom" style="background:#fff; margin-bottom:4px;">
+                            <option value="فرع الفيصلية - شمال جدة">فرع الفيصلية - شمال جدة</option>
+                            <option value="مسارات المروة والصفا">مسارات المروة والصفا</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label for="userIdInput" style="font-weight:700; color:var(--text-muted); display:block; margin-bottom:6px;">الرقم الجامعي / الوظيفي</label>
+                <input id="userIdInput" type="text" class="form-control-custom" placeholder="أدخل الرقم الجامعي أو الوظيفي" value="" autocomplete="off" required>
+
+                <label for="passwordInput" style="font-weight:700; color:var(--text-muted); display:block; margin-bottom:6px;">كلمة المرور</label>
+                <input id="passwordInput" type="password" class="form-control-custom" placeholder="أدخل كلمة المرور" value="" autocomplete="new-password" required>
+
+                <button id="submitMainBtn" type="submit" class="btn-purple" style="width:100%;">تسجيل الدخول</button>
+
+                <a id="studentRegLink" href="profile.html" class="secondary-reg-btn">إنشاء حساب جديد</a>
+                <button id="staffRegToggleBtn" type="button" class="secondary-reg-btn" style="display:none;" onclick="toggleStaffRegisterMode()">إنشاء حساب جديد</button>
+            </form>
+        </div>
+
+        <div class="brand-box">
+            <i class="fa-solid fa-bus" style="font-size: 65px; margin-bottom: 10px;"></i>
+            <h1 style="font-size: 42px; font-weight: 800;">UjRide</h1>
+            <p style="font-size: 18px; font-weight: 700; margin-top: 5px;">خدمة النقل الجامعي<br>لجامعة جدة - فرع الفيصلية</p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/ujride-core.js"></script>
+    <script>
+        let isStaffRegisterMode = false;
+
+        // Displays a validation or authentication error banner on the login form.
+        function showLoginError(message) {
+            const box = document.getElementById('loginError');
+            document.getElementById('loginSuccess').style.display = 'none';
+            box.textContent = message;
+            box.style.display = 'block';
+        }
+
+        // Displays a confirmation banner upon successful authentication or account creation.
+        function showLoginSuccess(message) {
+            const box = document.getElementById('loginSuccess');
+            document.getElementById('loginError').style.display = 'none';
+            box.textContent = message;
+            box.style.display = 'block';
+        }
+
+        // Resets and hides both error and success alert banners.
+        function hideMessages() {
+            document.getElementById('loginError').style.display = 'none';
+            document.getElementById('loginSuccess').style.display = 'none';
+        }
+
+        // Updates form field labels, placeholders, and registration options dynamically when switching user roles.
+        function onRoleChanged() {
+            hideMessages();
+            const roleVal = document.getElementById('roleSelect').value;
+            const isStudent = roleVal === 'index.html';
+            if (isStudent) isStaffRegisterMode = false;
+
+            document.getElementById('studentRegLink').style.display = isStudent ? 'block' : 'none';
+            document.getElementById('staffRegToggleBtn').style.display = isStudent ? 'none' : 'block';
+            syncStaffRegisterUI();
+        }
+
+        // Toggles between Sign-In and New Account Registration modes for Drivers and Supervisors.
+        function toggleStaffRegisterMode() {
+            hideMessages();
+            isStaffRegisterMode = !isStaffRegisterMode;
+            syncStaffRegisterUI();
+        }
+
+        // Synchronizes UI visibility for staff name input, supervisor zone selector, and submit button text.
+        function syncStaffRegisterUI() {
+            const roleVal = document.getElementById('roleSelect').value;
+            const isStaff = roleVal !== 'index.html';
+            const showReg = isStaff && isStaffRegisterMode;
+
+            document.getElementById('staffRegisterFields').style.display = showReg ? 'block' : 'none';
+            document.getElementById('staffNameInput').required = showReg;
+            document.getElementById('driverExtraFields').style.display = (showReg && roleVal === 'driver.html') ? 'block' : 'none';
+            document.getElementById('supervisorExtraFields').style.display = (showReg && roleVal === 'supervisor.html') ? 'block' : 'none';
+
+            if (roleVal === 'driver.html') {
+                document.getElementById('staffRegHeading').textContent = 'تسجيل حساب سائق جديد';
+            } else if (roleVal === 'supervisor.html') {
+                document.getElementById('staffRegHeading').textContent = 'تسجيل حساب مشرف جديد';
+            }
+
+            document.getElementById('formTitle').textContent = showReg ? 'إنشاء حساب جديد' : 'تسجيل الدخول';
+            document.getElementById('submitMainBtn').textContent = showReg ? 'إتمام إنشاء الحساب' : 'تسجيل الدخول';
+            document.getElementById('staffRegToggleBtn').textContent = showReg ? 'العودة إلى تسجيل الدخول' : 'إنشاء حساب جديد';
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            UJRideCore.clearSession();
+            document.getElementById('userIdInput').value = '';
+            document.getElementById('passwordInput').value = '';
+            hideMessages();
+            onRoleChanged();
+        });
+
+        // Appends an audit log entry (role, user ID, timestamp) to localStorage for administrative tracking.
+        function recordLoginAudit(roleLabel, targetPage, userId) {
+            const records = JSON.parse(localStorage.getItem(UJRideCore.KEYS.LOGINS) || '[]');
+            records.push({
+                roleLabel,
+                targetPage,
+                userId,
+                timestamp: new Date().toISOString()
+            });
+            localStorage.setItem(UJRideCore.KEYS.LOGINS, JSON.stringify(records));
+        }
+
+        // Authenticate and register through Supabase Edge Functions.
+        async function handleLogin(e) {
+            e.preventDefault();
+            hideMessages();
+
+            const roleSelect = document.getElementById('roleSelect');
+            const targetPage = roleSelect.value;
+            const role = targetPage === 'index.html' ? 'student' : (targetPage === 'driver.html' ? 'driver' : 'supervisor');
+            const userId = document.getElementById('userIdInput').value.trim();
+            const password = document.getElementById('passwordInput').value;
+            const submitButton = document.getElementById('submitMainBtn');
+            if (!userId || !password) return;
+            if (!window.UJRideSupabase) {
+                showLoginError('تعذر الاتصال بخدمة تسجيل الدخول. تأكدي من تحميل إعدادات Supabase.');
+                return;
+            }
+
+            submitButton.disabled = true;
+            const originalText = submitButton.textContent;
+            submitButton.textContent = 'يرجى الانتظار...';
+            try {
+                if (role !== 'student' && isStaffRegisterMode) {
+                    const fullName = document.getElementById('staffNameInput').value.trim();
+                    if (!fullName) throw new Error('يرجى إدخال الاسم الكامل لإنشاء الحساب.');
+                    const payload = {
+                        loginIdentifier: userId,
+                        password,
+                        fullName,
+                        role,
+                        zone: role === 'supervisor' ? document.getElementById('supervisorZoneSelect').value : null
+                    };
+                    const response = await fetch(`${window.UJRIDE_SUPABASE_URL}/functions/v1/register-account`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'apikey': window.UJRIDE_SUPABASE_ANON_KEY },
+                        body: JSON.stringify(payload)
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || 'تعذر إنشاء الحساب.');
+                    isStaffRegisterMode = false;
+                    syncStaffRegisterUI();
+                    showLoginSuccess(result.message || 'تم إرسال طلب التسجيل وبانتظار موافقة فريق المشروع.');
+                    return;
+                }
+
+                if (role === 'student' && isStaffRegisterMode) {
+                    throw new Error('يرجى إنشاء حساب الطالبة من صفحة إنشاء حساب الطالبة.');
+                }
+
+                const response = await fetch(`${window.UJRIDE_SUPABASE_URL}/functions/v1/login-by-id`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'apikey': window.UJRIDE_SUPABASE_ANON_KEY },
+                    body: JSON.stringify({ loginIdentifier: userId, password, role })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'تعذر تسجيل الدخول.');
+                const { data: sessionData, error: sessionError } = await window.UJRideSupabase.auth.setSession(result.session);
+                if (sessionError) throw sessionError;
+
+                const authUser = sessionData?.user || result.session?.user;
+                if (!authUser) throw new Error('تم تسجيل الدخول، لكن تعذر قراءة بيانات الحساب.');
+
+                const { data: profile, error: profileError } = await window.UJRideSupabase.from('profiles')
+                    .select('login_identifier, full_name, role, approval_status')
+                    .eq('id', authUser.id).maybeSingle();
+                if (profileError) throw profileError;
+                if (!profile || profile.role !== role || profile.approval_status !== 'approved') {
+                    throw new Error('الحساب غير معتمد لهذا الدور أو لا يملك الصلاحية المطلوبة. يرجى مراجعة مشرف النظام.');
+                }
+
+                if (role === 'student') {
+                    const { data: student, error: studentError } = await window.UJRideSupabase.from('students')
+                        .select('phone, district, home_address, latitude, longitude, schedule_storage_path')
+                        .eq('profile_id', authUser.id).maybeSingle();
+                    if (studentError) throw studentError;
+                    if (!student) throw new Error('ملف الطالبة غير مكتمل. تواصلي مع المشرفة.');
+                    UJRideCore.setCurrentStudentSession({
+                        id: profile.login_identifier,
+                        name: profile.full_name || authUser.user_metadata?.full_name || '',
+                        phone: student.phone || '', district: student.district || '',
+                        homeAddress: student.home_address || '',
+                        lat: student.latitude || 21.5735, lng: student.longitude || 39.1985,
+                        schedule_storage_path: student.schedule_storage_path || null
+                    });
+                } else if (role === 'driver') {
+                    const { data: driver, error: driverError } = await window.UJRideSupabase.from('drivers')
+                        .select('employee_notes').eq('profile_id', authUser.id).maybeSingle();
+                    if (driverError) throw driverError;
+                    if (!driver) throw new Error('ملف السائق غير مكتمل. تواصلي مع مشرف النقل.');
+                    const driverRecord = { id: profile.login_identifier, name: profile.full_name, role: 'driver', employee_notes: driver.employee_notes || '' };
+                    const drivers = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVERS) || '[]');
+                    const existing = drivers.find(d => String(d.id).trim() === String(driverRecord.id).trim());
+                    if (existing?.busNumber) driverRecord.busNumber = existing.busNumber;
+                    localStorage.setItem(UJRideCore.KEYS.CURRENT_DRIVER, JSON.stringify(driverRecord));
+                    localStorage.setItem(UJRideCore.KEYS.CURRENT_USER, JSON.stringify(driverRecord));
+                } else if (role === 'supervisor') {
+                    const { data: supervisor, error: supervisorError } = await window.UJRideSupabase.from('supervisors')
+                        .select('zone').eq('profile_id', authUser.id).maybeSingle();
+                    if (supervisorError) throw supervisorError;
+                    if (!supervisor) throw new Error('ملف المشرف غير مكتمل. تواصلي مع مسؤول النظام.');
+                    const supervisorRecord = { id: profile.login_identifier, name: profile.full_name, role: 'supervisor', zone: supervisor.zone || '' };
+                    localStorage.setItem(UJRideCore.KEYS.CURRENT_SUPERVISOR, JSON.stringify(supervisorRecord));
+                    localStorage.setItem(UJRideCore.KEYS.CURRENT_USER, JSON.stringify(supervisorRecord));
+                }
+
+                window.location.href = role === 'supervisor' ? 'supervisor-home.html' : (role === 'driver' ? 'driver-home.html' : targetPage);
+            } catch (error) {
+                showLoginError(error.message || 'حدث خطأ غير متوقع. حاول مرة أخرى.');
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = originalText;
+            }
+        }
+
+    </script>
+</body>
+</html>

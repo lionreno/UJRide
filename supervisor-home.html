@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UjRide - الصفحة الرئيسية للمشرف</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+.welcome-panel{background:linear-gradient(135deg,#3b1361,#6d35a0);color:#fff;border-radius:18px;padding:28px;margin-bottom:22px;box-shadow:0 8px 22px #2d12421c}
+.welcome-panel h1{margin:0 0 8px;font-size:26px}.welcome-panel p{margin:0;opacity:.92;line-height:1.9}
+.home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.home-card{background:#fff;border-radius:15px;padding:22px;box-shadow:0 4px 14px rgba(0,0,0,.04);text-decoration:none;color:var(--primary-dark);display:flex;gap:16px;align-items:center;min-height:112px;transition:.2s}
+.home-card:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(59,19,97,.12)}
+.home-card i{font-size:25px;background:#f3e8ff;border-radius:13px;padding:16px;min-width:26px;text-align:center}
+.home-card strong{display:block;font-size:16px;margin-bottom:5px}.home-card small{color:var(--text-muted);font-size:12.5px;line-height:1.7}
+@media(max-width:700px){.home-grid{grid-template-columns:1fr}.welcome-panel h1{font-size:22px}}
+</style>
+<script>
+(function(){try{const u=JSON.parse(localStorage.getItem('currentUser')||'null');if(!u||u.role!=='supervisor')location.replace('login.html');}catch(_){location.replace('login.html');}})();
+</script>
+</head>
+<body>
+<div class="app-container">
+<aside class="sidebar">
+ <div class="logo-area"><h2>UjRide</h2><p>منصة النقل الجامعي الذكي - جامعة جدة</p></div>
+ <div class="menu-section"><div class="menu-title">بوابة المشرف</div>
+  <a href="supervisor-home.html" class="menu-item active"><i class="fa-solid fa-house"></i><span>الصفحة الرئيسية</span></a>
+  <a href="supervisor.html" class="menu-item"><i class="fa-solid fa-chart-line"></i><span>متابعة الأسطول والرحلات</span></a>
+  <a href="supervisor-students.html" class="menu-item"><i class="fa-solid fa-users"></i><span>سجل الطالبات والجداول</span></a>
+ </div>
+ <div class="menu-section"><div class="menu-title">الحساب</div><a href="login.html" onclick="logoutUser(event)" class="menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>تسجيل الخروج</span></a></div>
+</aside>
+<main>
+<header><div class="search-box"><i class="fa-solid fa-house" style="color:var(--primary-dark);font-size:18px"></i><span style="font-weight:800;color:var(--primary-dark);font-size:14.5px">UjRide — الصفحة الرئيسية للمشرف</span></div>
+<div class="user-info"><div style="text-align:left"><div id="supHomeName" style="font-weight:800;color:var(--primary-dark);font-size:14px">المشرف</div><div id="supHomeSub" style="font-size:11.5px;color:var(--text-muted);font-weight:600">جامعة جدة - فرع الفيصلية</div></div><div class="avatar-circle"><i class="fa-solid fa-user-shield"></i></div></div></header>
+<div class="content-area">
+<section class="welcome-panel"><h1>مرحبًا بك في لوحة المشرف</h1><p>من هنا يمكنك الوصول إلى متابعة الأسطول والرحلات، ومراجعة سجل الطالبات والجداول. كل خدمة لها صفحة مستقلة.</p></section>
+<h2 class="page-title">الخدمات الرئيسية</h2>
+<div class="home-grid">
+<a class="home-card" href="supervisor.html"><i class="fa-solid fa-chart-line"></i><span><strong>متابعة الأسطول والرحلات</strong><small>متابعة الحافلات ومواقعها وحالات الرحلات، وتعيين السائقين على الحافلات.</small></span></a>
+<a class="home-card" href="supervisor-students.html"><i class="fa-solid fa-users"></i><span><strong>سجل الطالبات والجداول</strong><small>عرض بيانات الطالبات والجداول الدراسية المسجلة.</small></span></a>
+</div>
+</div></main></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase-client.js"></script><script src="js/ujride-core.js"></script>
+<script>
+async function logoutUser(e){e.preventDefault();try{if(window.UJRideSupabase)await UJRideSupabase.auth.signOut();}catch(err){console.warn('Sign out issue:',err);}finally{if(window.UJRideCore)UJRideCore.clearSession();location.replace('login.html');}}
+window.addEventListener('DOMContentLoaded',()=>{try{const u=JSON.parse(localStorage.getItem('currentUser')||'null');if(u&&u.role==='supervisor'){document.getElementById('supHomeName').textContent=u.name||'المشرف';if(u.zone)document.getElementById('supHomeSub').textContent='النطاق: '+u.zone;}}catch(_){}});
+</script>
+</body></html>

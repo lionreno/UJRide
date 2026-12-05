@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UjRide - التتبع المباشر</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        /* Page-specific styles for tracking.html */
+        .trips-selector-bar {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+        .trip-tab-btn {
+            background: #fff;
+            color: var(--primary-dark);
+            border: 1.5px solid #dfd3ec;
+            border-radius: 11px;
+            padding: 10px 16px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+        .trip-tab-btn.active {
+            background: var(--primary-dark);
+            color: #fff;
+            border-color: var(--primary-dark);
+        }
+        .tracking-grid {
+            display: grid;
+            grid-template-columns: 1.45fr 0.85fr;
+            gap: 22px;
+            align-items: start;
+        }
+        .map-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 18px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+        }
+        .map-top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .live-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            background: #dcfce7;
+            color: #166534;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 800;
+        }
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #16a34a;
+            animation: pulseAnim 1.4s infinite;
+        }
+        @keyframes pulseAnim {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.4); opacity: 0.55; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        #busTrackingMap {
+            height: 360px;
+            width: 100%;
+            border-radius: 12px;
+            border: 1.5px solid #dfd3ec;
+            background: #f3eef9;
+            position: relative;
+            z-index: 1;
+        }
+        .progress-section { margin-top: 16px; }
+        .progress-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--text-muted);
+            margin-bottom: 7px;
+        }
+        .progress-track {
+            width: 100%;
+            height: 11px;
+            background: #ede5f5;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            width: 25%;
+            background: linear-gradient(90deg, var(--primary-main), var(--primary-dark));
+            border-radius: 999px;
+            transition: width 0.5s ease;
+        }
+        .controls-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 14px;
+            flex-wrap: wrap;
+        }
+        .ctrl-btn {
+            background: var(--primary-soft);
+            color: var(--primary-dark);
+            border: none;
+            padding: 9px 14px;
+            border-radius: 9px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ctrl-btn.primary { background: var(--primary-dark); color: #fff; }
+        .info-panel {
+            background: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .bus-hero {
+            background: #f4effa;
+            border-radius: 12px;
+            padding: 14px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .bus-hero h3 { margin: 0 0 3px 0; color: var(--primary-dark); font-size: 18px; }
+        .bus-hero p { margin: 0; font-size: 12.5px; color: var(--text-muted); font-weight: 700; }
+        .eta-box {
+            text-align: left;
+            background: #fff;
+            padding: 8px 12px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(59, 17, 94, 0.08);
+        }
+        .eta-num { font-size: 17px; font-weight: 800; color: var(--primary-dark); }
+        .eta-label { font-size: 11px; color: var(--text-muted); font-weight: 700; }
+        .detail-list { display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px dashed #efe7f7;
+            gap: 10px;
+        }
+        .detail-item span:first-child { color: var(--text-muted); font-weight: 600; }
+        .detail-item span:last-child { color: var(--primary-dark); font-weight: 800; text-align: left; }
+        .stops-list { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+        .stop-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+        .stop-row.passed { color: #166534; }
+        .stop-row.current {
+            color: var(--primary-dark);
+            background: #f4effa;
+            padding: 8px 10px;
+            border-radius: 9px;
+        }
+        .no-booking-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 36px 24px;
+            text-align: center;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+        }
+        .custom-bus-marker {
+            background: var(--primary-dark);
+            color: #fff;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 3px solid #fff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+            font-size: 16px;
+        }
+        @media (max-width: 960px) {
+            .tracking-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Portal navigation sidebar -->
+        <aside class="sidebar">
+            <div class="logo-area">
+                <h2>UjRide</h2>
+                <p>منصة النقل الجامعي الذكي - جامعة جدة</p>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">بوابة الطالبة</div>
+                <a href="index.html" class="menu-item"><i class="fa-solid fa-table-cells-large"></i><span>الصفحة الرئيسية</span></a>
+                <a href="booking.html" class="menu-item"><i class="fa-regular fa-calendar-check"></i><span>حجز رحلة</span></a>
+                <a href="my-trips.html" class="menu-item"><i class="fa-solid fa-bus-simple"></i><span>رحلاتي</span></a>
+                <a href="tracking.html" class="menu-item active"><i class="fa-solid fa-location-dot"></i><span>التتبع المباشر</span></a>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">الحساب</div>
+                <a href="edit-profile.html" class="menu-item"><i class="fa-regular fa-user"></i><span>تحديث بيانات الطالبة</span></a>
+                <a href="login.html" onclick="logoutUser(event)" class="menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>تسجيل الخروج</span></a>
+            </div>
+        </aside>
+
+        <main>
+            <header>
+                <div class="search-box">
+                    <i class="fa-solid fa-location-dot" style="color: var(--primary-dark); font-size: 18px;"></i>
+                    <span style="font-weight: 800; color: var(--primary-dark); font-size: 14.5px;">UjRide — التتبع المباشر للحافلة</span>
+                </div>
+                <div class="user-info">
+                    <div style="text-align:left;">
+                        <div id="headerUserName" style="font-weight:800; color:var(--primary-dark); font-size:14px;">زائرة</div>
+                        <div id="headerUserSub" style="font-size:11.5px; color:var(--text-muted); font-weight:600;"></div>
+                    </div>
+                    <div class="avatar-circle"><i class="fa-regular fa-user"></i></div>
+                </div>
+            </header>
+
+            <!-- Main page content container -->
+            <div class="content-area">
+                <h1 class="page-title">التتبع المباشر</h1>
+                <div id="trackingContent"></div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Load fleet and street datasets before core logic -->
+    <script src="js/buses-data.js"></script>
+    <script src="js/streets-data.js"></script>
+    <script src="js/ujride-core.js"></script>
+    <script>
+// Client-side logic for tracking.html — handles UI state, routing algorithms, and localStorage sync
+
+        let mapInstance = null;
+        let busMarker = null;
+        let routePolyline = null;
+        let stopMarkers = [];
+        let simTimer = null;
+        let activeBookingsList = [];
+        let selectedBookingIndex = 0;
+        let waypointStateByBooking = {};
+        let isSimRunning = true;
+
+        // Builds ordered map waypoints from home to campus (or return) using shortest-path routing
+        // Generates ordered GPS waypoints (Home -> Intermediate Arteries -> University Campus, or reversed for return trips)
+        // using Dijkstra's shortest path for live map rendering and simulation.
+        function buildDijkstraWaypoints(student, booking, idxInList) {
+            const district = UJRideCore.normalizeDistrict((booking && booking.district) || (student && student.district));
+            const homeLat = Number((booking && booking.lat) ?? (student && student.lat) ?? UJRideCore.DISTRICT_COORDS[district][0]);
+            const homeLng = Number((booking && booking.lng) ?? (student && student.lng) ?? UJRideCore.DISTRICT_COORDS[district][1]);
+            const homeCoords = [homeLat, homeLng];
+            const homeLabel = (booking && booking.homeAddress) || (student && student.homeAddress) || `منزل الطالبة (${district})`;
+
+            const shortest = UJRideCore.computeShortestPath(district);
+            const intermediateNodes = shortest.path.slice(1, -1).map((nodeName) => ({
+                coords: UJRideCore.NODE_COORDS[nodeName] || [21.5645, 39.1895],
+                name: `نقطة عبور: ${nodeName}`
+            }));
+
+            const approachCoords = [Number((homeLat + 0.007).toFixed(5)), Number((homeLng + 0.005).toFixed(5))];
+            const isReturn = (booking.tripType === 'عودة إلى الحي' || String(booking.time || '').includes('عودة'));
+
+            const outboundPoints = [
+                { coords: approachCoords, name: `الحافلة متجهة إلى منزلكِ (${district})` },
+                { coords: homeCoords, name: `منزل الطالبة: ${homeLabel}` },
+                ...intermediateNodes,
+                { coords: UJRideCore.UNIVERSITY_NODE.coords, name: UJRideCore.UNIVERSITY_NODE.name }
+            ];
+
+            const returnPoints = [
+                { coords: UJRideCore.UNIVERSITY_NODE.coords, name: `${UJRideCore.UNIVERSITY_NODE.name} (نقطة الانطلاق)` },
+                ...[...intermediateNodes].reverse(),
+                { coords: homeCoords, name: `منزل الطالبة: ${homeLabel} (نقطة الوصول)` }
+            ];
+
+            const points = isReturn ? returnPoints : outboundPoints;
+            const defaultStartIndex = idxInList % Math.max(1, points.length - 1);
+
+            return { points, defaultStartIndex, homeLabel, district };
+        }
+
+        // Retrieves unique active bookings for the logged-in student to display on the tracking map
+        // Retrieves deduplicated active bookings for the student so each booked bus can be tracked via tabs.
+        function getConfirmedBookings(student) {
+            const combined = UJRideCore.getAllBookings();
+            const unique = [];
+            combined.forEach((b) => {
+                const active = b.status !== 'ملغاة' && b.status !== 'cancelled' && b.status !== 'مكتملة';
+                const matchStudent = !student || !student.id || !b.studentId || String(b.studentId).trim() === student.id;
+                if (!active || !matchStudent) return;
+
+                const isDup = unique.some((u) =>
+                    (u.id && b.id && String(u.id) === String(b.id)) ||
+                    ((u.busNumber || u.bus) === (b.busNumber || b.bus) && u.time === b.time)
+                );
+                if (!isDup) unique.push(b);
+            });
+            return unique;
+        }
+
+        // Generates a unique tracking key for each booking tab
+        // Generates a unique state-tracking key combining booking ID, bus number, and list index.
+        function getCurrentBookingKey(booking, idx) {
+            return String(booking.id || `${booking.busNumber || booking.bus || 'BUS'}_${booking.time || idx}`);
+        }
+
+        // Updates live bus coordinates, ETA, distance remaining, progress bar, and stop checklist
+        // Updates live telemetry cards (current location, Haversine distance remaining, ETA, progress bar, and stop checklist)
+        // prioritizing real driver GPS coordinates from LIVE_FLEET when available.
+        function updateActiveBusUI() {
+            const booking = activeBookingsList[selectedBookingIndex];
+            if (!booking) return;
+
+            const key = getCurrentBookingKey(booking, selectedBookingIndex);
+            const state = waypointStateByBooking[key];
+            if (!state || !state.points.length) return;
+
+            const busNum = booking.busNumber || booking.bus || 'BUS-201';
+            const busMeta = UJRideCore.FLEET_POOL.find((b) => b.busNumber === busNum);
+            const livePositions = JSON.parse(localStorage.getItem(UJRideCore.KEYS.LIVE_FLEET) || '{}');
+            const liveDriverPos = livePositions[busNum];
+
+            const wp = state.points[state.currentIndex];
+            const activeCoords = (liveDriverPos && liveDriverPos.lat && liveDriverPos.lng)
+                ? [Number(liveDriverPos.lat), Number(liveDriverPos.lng)]
+                : wp.coords;
+            const activeLocationName = (liveDriverPos && liveDriverPos.stage)
+                ? `${liveDriverPos.stage} (تحديث السائق المباشر)`
+                : wp.name;
+
+            const targetCoords = state.points[state.points.length - 1].coords;
+            const distKm = UJRideCore.haversineKm(activeCoords, targetCoords).toFixed(1);
+            const etaCalc = state.currentIndex === state.points.length - 1
+                ? 'وصلت الحافلة'
+                : `${UJRideCore.calculateEtaMinutes(activeCoords, targetCoords)} دقيقة (${distKm} كم)`;
+
+            const pct = Math.round(((state.currentIndex + 1) / state.points.length) * 100);
+            const operator = booking.operator || (busMeta && busMeta.operator) || 'شركة مسارات الخير للنقل';
+            const seat = booking.seat || 'B-04';
+            const timeStr = booking.time || (busMeta && busMeta.departureTime) || '07:00 ص';
+            const dateStr = booking.date || 'اليوم';
+            const isReturn = (booking.tripType === 'عودة إلى الحي' || String(timeStr).includes('عودة'));
+
+            const routeTitle = isReturn
+                ? `${UJRideCore.UNIVERSITY_NODE.name} ← ${state.homeLabel}`
+                : `${state.homeLabel} ← ${UJRideCore.UNIVERSITY_NODE.name}`;
+
+            document.getElementById('activeBusTitle').textContent = `حافلة ${busNum}`;
+            document.getElementById('activeBusSub').textContent = `${operator} • مقعد ${seat}`;
+            document.getElementById('activeRouteHeader').innerHTML = `<i class="fa-solid fa-house-user"></i> ${routeTitle}`;
+            document.getElementById('activeTripTimeText').textContent = `${dateStr} • ${timeStr}`;
+            document.getElementById('registeredHomeText').textContent = state.homeLabel;
+            document.getElementById('currentBusLocationText').textContent = activeLocationName;
+            document.getElementById('busEtaValue').textContent = etaCalc;
+            document.getElementById('routeProgressFill').style.width = `${pct}%`;
+            document.getElementById('routeProgressPct').textContent = `${pct}%`;
+
+            if (busMarker && mapInstance) {
+                busMarker.setLatLng(activeCoords);
+                busMarker.bindPopup(`<b>حافلة ${busNum} (${timeStr}):</b><br>${activeLocationName}`);
+            }
+
+            const stopsContainer = document.getElementById('stopsChecklist');
+            if (stopsContainer) {
+                stopsContainer.innerHTML = state.points.map((st, idx) => {
+                    let cls = 'stop-row';
+                    let icon = '<i class="fa-regular fa-circle"></i>';
+                    if (idx < state.currentIndex) {
+                        cls += ' passed';
+                        icon = '<i class="fa-solid fa-circle-check"></i>';
+                    } else if (idx === state.currentIndex) {
+                        cls += ' current';
+                        icon = '<i class="fa-solid fa-bus"></i>';
+                    }
+                    return `<div class="${cls}">${icon} <span>${st.name}</span></div>`;
+                }).join('');
+            }
+        }
+
+        // Draws the route polyline, home/stop markers, and bus icon on the tracking map
+        // Initializes/updates the Leaflet map with Esri/OSM tile layers, route polyline, stop markers, and custom bus icon.
+        function drawMapForSelectedBooking() {
+            const booking = activeBookingsList[selectedBookingIndex];
+            if (!booking || typeof L === 'undefined') return;
+
+            const key = getCurrentBookingKey(booking, selectedBookingIndex);
+            const state = waypointStateByBooking[key];
+            const latLngs = state.points.map((p) => p.coords);
+            const currentCoords = state.points[state.currentIndex].coords;
+
+            if (!mapInstance) {
+                mapInstance = L.map('busTrackingMap').setView(currentCoords, 13);
+
+                const esriStreets = L.tileLayer(
+                    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+                    { attribution: '&copy; Esri', maxZoom: 19 }
+                );
+                const osmTiles = L.tileLayer(
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    { attribution: '&copy; OpenStreetMap', maxZoom: 19 }
+                );
+
+                let esriErrors = 0;
+                esriStreets.on('tileerror', () => {
+                    esriErrors += 1;
+                    if (esriErrors >= 3 && !mapInstance.hasLayer(osmTiles)) {
+                        mapInstance.removeLayer(esriStreets);
+                        osmTiles.addTo(mapInstance);
+                    }
+                });
+                esriStreets.addTo(mapInstance);
+
+                const busIcon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-bus-marker"><i class="fa-solid fa-bus"></i></div>',
+                    iconSize: [38, 38],
+                    iconAnchor: [19, 19]
+                });
+
+                busMarker = L.marker(currentCoords, { icon: busIcon, zIndexOffset: 1000 }).addTo(mapInstance);
+            }
+
+            if (routePolyline) mapInstance.removeLayer(routePolyline);
+            stopMarkers.forEach((m) => mapInstance.removeLayer(m));
+            stopMarkers = [];
+
+            const lineColor = selectedBookingIndex % 2 === 0 ? '#581c87' : '#7e22ce';
+            routePolyline = L.polyline(latLngs, { color: lineColor, weight: 5, dashArray: '8, 6' }).addTo(mapInstance);
+
+            stopMarkers = state.points.map((wp, idx) => {
+                const isHome = wp.name.includes('منزل الطالبة');
+                const circle = L.circleMarker(wp.coords, {
+                    radius: isHome ? 9 : 7,
+                    fillColor: isHome ? '#ea580c' : (idx === state.points.length - 1 ? '#16a34a' : '#7e22ce'),
+                    color: '#ffffff',
+                    weight: 2.5,
+                    opacity: 1,
+                    fillOpacity: 0.95
+                }).addTo(mapInstance);
+                circle.bindPopup(`<b>${isHome ? 'موقع منزلكِ المسجل:' : 'محطة المسار:'}</b><br>${wp.name}`);
+                return circle;
+            });
+
+            mapInstance.fitBounds(routePolyline.getBounds(), { padding: [32, 32] });
+            updateActiveBusUI();
+            setTimeout(() => mapInstance.invalidateSize(), 120);
+        }
+
+        // Switches between multiple active bookings and redraws the map for the selected trip
+        // Switches the active tracked trip when a student has multiple booked buses.
+        function selectBookingTab(index) {
+            selectedBookingIndex = index;
+            document.querySelectorAll('.trip-tab-btn').forEach((btn, i) => {
+                btn.classList.toggle('active', i === index);
+            });
+            drawMapForSelectedBooking();
+        }
+
+        // Manually advances the simulated bus marker to the next waypoint
+        // Advances the simulated bus position by one waypoint along the route and refreshes UI/map markers.
+        function stepSelectedBusForward() {
+            const booking = activeBookingsList[selectedBookingIndex];
+            if (!booking) return;
+            const key = getCurrentBookingKey(booking, selectedBookingIndex);
+            const state = waypointStateByBooking[key];
+            if (!state) return;
+
+            state.currentIndex = (state.currentIndex + 1) % state.points.length;
+            updateActiveBusUI();
+        }
+
+        // Pauses or resumes automatic live position updates on the tracking map
+        // Starts or pauses the automatic real-time bus movement simulation interval.
+        function toggleSimulation() {
+            const btn = document.getElementById('toggleSimBtn');
+            isSimRunning = !isSimRunning;
+            if (isSimRunning) {
+                btn.innerHTML = '<i class="fa-solid fa-pause"></i> إيقاف التحديث التلقائي';
+                startSimLoop();
+            } else {
+                btn.innerHTML = '<i class="fa-solid fa-play"></i> استئناف التحديث التلقائي';
+                if (simTimer) clearInterval(simTimer);
+            }
+        }
+
+        // Starts the periodic interval timer to simulate real-time bus movement
+        // Runs a 3.5-second interval timer that advances simulated buses and polls live driver GPS updates.
+        function startSimLoop() {
+            if (simTimer) clearInterval(simTimer);
+            simTimer = setInterval(() => {
+                if (!isSimRunning || !activeBookingsList.length) return;
+                activeBookingsList.forEach((b, idx) => {
+                    const key = getCurrentBookingKey(b, idx);
+                    const st = waypointStateByBooking[key];
+                    if (st && st.points.length) {
+                        st.currentIndex = (st.currentIndex + 1) % st.points.length;
+                    }
+                });
+                updateActiveBusUI();
+            }, 3500);
+        }
+
+        // Initializes the live tracking page layout, booking tabs, map, and simulation loop
+        // Main entry point for tracking.html: builds booking tabs, initializes waypoint states, and renders map & telemetry.
+        function renderTrackingPage() {
+            const student = UJRideCore.getCurrentStudent();
+            document.getElementById('headerUserName').textContent = (student && student.name) ? student.name : 'زائرة';
+            document.getElementById('headerUserSub').textContent = (student && student.id) ? `الرقم الجامعي: ${student.id}` : '';
+
+            activeBookingsList = getConfirmedBookings(student);
+            const container = document.getElementById('trackingContent');
+
+            if (!activeBookingsList.length) {
+                container.innerHTML = `
+                    <div class="no-booking-card">
+                        <i class="fa-solid fa-bus-slash" style="font-size:40px; color:var(--primary-main); margin-bottom:12px;"></i>
+                        <h3 style="margin:0 0 8px 0; color:var(--primary-dark);">لا توجد رحلات مؤكدة حالياً لتتبعها</h3>
+                        <p style="margin:0 0 18px 0; color:var(--text-muted); font-size:14px;">احجزي رحلة حتى يبدأ تتبع الحافلة المتجهة إلى موقع منزلكِ المسجل.</p>
+                        <a href="booking.html" class="btn-purple" style="text-decoration:none; padding:11px 22px; display:inline-block;">حجز رحلة الآن</a>
+                    </div>
+                `;
+                return;
+            }
+
+            waypointStateByBooking = {};
+            activeBookingsList.forEach((b, idx) => {
+                const key = getCurrentBookingKey(b, idx);
+                const generated = buildDijkstraWaypoints(student, b, idx);
+                waypointStateByBooking[key] = {
+                    points: generated.points,
+                    currentIndex: generated.defaultStartIndex,
+                    homeLabel: generated.homeLabel,
+                    district: generated.district
+                };
+            });
+
+            selectedBookingIndex = 0;
+
+            const tabsHtml = activeBookingsList.map((b, idx) => {
+                const busNum = b.busNumber || b.bus || 'BUS-201';
+                const timeStr = b.time || '07:00 ص';
+                return `
+                    <button type="button" class="trip-tab-btn ${idx === 0 ? 'active' : ''}" onclick="selectBookingTab(${idx})">
+                        <i class="fa-solid fa-bus"></i>
+                        <span>حافلة ${busNum} — ${timeStr}</span>
+                    </button>
+                `;
+            }).join('');
+
+            const firstBooking = activeBookingsList[0];
+            const firstBusMeta = UJRideCore.FLEET_POOL.find((b) => b.busNumber === (firstBooking.busNumber || firstBooking.bus));
+
+            container.innerHTML = `
+                <div class="trips-selector-bar" id="bookedTripsTabs">${tabsHtml}</div>
+
+                <div class="tracking-grid">
+                    <div class="map-card">
+                        <div class="map-top-bar">
+                            <span id="activeRouteHeader" style="font-weight:800; color:var(--primary-dark); font-size:15px;">
+                                <i class="fa-solid fa-house-user"></i> جاري التحميل...
+                            </span>
+                            <span class="live-pill"><span class="pulse-dot"></span> تتبع مباشر</span>
+                        </div>
+
+                        <div id="busTrackingMap"></div>
+
+                        <div class="progress-section">
+                            <div class="progress-labels">
+                                <span>تقدم الحافلة نحو منزلكِ والجامعة</span>
+                                <span id="routeProgressPct">25%</span>
+                            </div>
+                            <div class="progress-track">
+                                <div id="routeProgressFill" class="progress-fill"></div>
+                            </div>
+                        </div>
+
+                        <div class="controls-row">
+                            <button type="button" class="ctrl-btn primary" onclick="stepSelectedBusForward()">
+                                <i class="fa-solid fa-forward-step"></i> تحديث موقع الحافلة للنقطة التالية
+                            </button>
+                            <button type="button" id="toggleSimBtn" class="ctrl-btn" onclick="toggleSimulation()">
+                                <i class="fa-solid fa-pause"></i> إيقاف التحديث التلقائي
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="info-panel">
+                        <div class="bus-hero">
+                            <div>
+                                <h3 id="activeBusTitle">حافلة ${firstBooking.busNumber || firstBooking.bus || 'BUS-201'}</h3>
+                                <p id="activeBusSub">${firstBooking.operator || (firstBusMeta && firstBusMeta.operator) || 'شركة مسارات الخير للنقل'}</p>
+                            </div>
+                            <div class="eta-box">
+                                <div id="busEtaValue" class="eta-num">12 دقيقة</div>
+                                <div class="eta-label">الوقت والمسافة المتبقية</div>
+                            </div>
+                        </div>
+
+                        <div class="detail-list">
+                            <div class="detail-item">
+                                <span>موقع الحافلة الآن</span>
+                                <span id="currentBusLocationText">جاري التحديد...</span>
+                            </div>
+                            <div class="detail-item">
+                                <span>نقطة الاستلام (المنزل)</span>
+                                <span id="registeredHomeText">موقع منزل الطالبة</span>
+                            </div>
+                            <div class="detail-item">
+                                <span>موعد الرحلة</span>
+                                <span id="activeTripTimeText">${firstBooking.time || '07:00 ص'}</span>
+                            </div>
+                            <div class="detail-item">
+                                <span>اسم الطالبة</span>
+                                <span>${(student && student.name) ? student.name : (firstBooking.studentName || 'طالبة')}</span>
+                            </div>
+                            <div class="detail-item" style="border-bottom:none;">
+                                <span>حالة الحجز</span>
+                                <span style="color:#16a34a;">${firstBooking.status || 'مؤكدة'}</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div style="font-size:13.5px; font-weight:800; color:var(--primary-dark); margin-bottom:6px;">
+                                محطات المسار الأقصر
+                            </div>
+                            <div id="stopsChecklist" class="stops-list"></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            drawMapForSelectedBooking();
+            startSimLoop();
+        }
+
+        // Clears the current user session from localStorage and redirects to the login page
+        // Logs out the student and redirects to login.html.
+        function logoutUser(e) {
+            e.preventDefault();
+            UJRideCore.clearSession();
+            window.location.href = 'login.html';
+        }
+
+        window.addEventListener('DOMContentLoaded', renderTrackingPage);
+    </script>
+</body>
+</html>

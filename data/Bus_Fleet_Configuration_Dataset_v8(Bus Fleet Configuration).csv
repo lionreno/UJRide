@@ -1,0 +1,11 @@
+﻿bus_id;operator_company;license_plate;bus_model;assigned_branch;capacity
+BUS-201;شركة مسارات الخير للنقل;ABJ 1234;Toyota Coaster;فرع الفيصلية;30
+BUS-202; شركة مسارات الخير للنقل;HKD 5678;Toyota Coaster;فرع الفيصلية;30
+BUS-203;شركة مسارات الخير للنقل;RZS 9012;Mitsubishi Fuso;فرع الفيصلية;25
+BUS-150;شركة التميّز للنقل;SDT 3456;Toyota Coaster;فرع الفيصلية;25
+BUS-49;شركة الرواد للنقل الحافلات;EGF 7890;Hyundai County;فرع الفيصلية;20
+BUS-50;شركة الرواد للنقل الحافلات;QKL 2345;Hyundai County;فرع الفيصلية;20
+BUS-07;شركة الفرسان للنقل;MNH 6789;Toyota Coaster;فرع الفيصلية;30
+BUS-08;شركة الفرسان للنقل;WYA 1122;Mitsubishi Fuso;فرع الفيصلية;25
+BUS-115;شركة الأفق للنقل;BTT 3344;Hyundai County;فرع الفيصلية;22
+BUS-120;شركة الإنجاز للنقل الجامعي;JHK 5566;Toyota Coaster;فرع الفيصلية;30

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UjRide - سجل الطالبات والجداول</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .toolbar-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .district-stats {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+        .stat-chip {
+            background: #f4effa;
+            color: var(--primary-dark);
+            border: 1px solid #dfd3ec;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 800;
+        }
+        .exp-btn {
+            background: var(--primary-dark);
+            color: #fff;
+            border: none;
+            padding: 9px 14px;
+            border-radius: 10px;
+            font-size: 12.5px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .exp-btn.secondary { background: var(--primary-soft); color: var(--primary-dark); }
+        .students-tbl {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: right;
+            font-size: 13.5px;
+        }
+        .students-tbl thead tr { background: var(--primary-dark); color: #fff; }
+        .students-tbl th, .students-tbl td { padding: 12px 13px; border-bottom: 1px solid #ede5f5; }
+        .file-link-btn {
+            background: #f3e8ff;
+            color: var(--primary-dark);
+            border: 1px solid #d8b4fe;
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .schedule-modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(25, 10, 42, 0.55);
+            z-index: 999;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .schedule-modal-card {
+            background: #fff;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 760px;
+            padding: 20px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+        }
+        .schedule-modal-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .schedule-modal-close {
+            background: #fee2e2;
+            color: #b91c1c;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-weight: 800;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+
+
+
+
+        @media print {
+            body { background: #fff !important; }
+            .sidebar, header, .toolbar-row select, .toolbar-row button, .schedule-modal-backdrop { display: none !important; }
+            .app-container, main, .content-area, .card { display: block !important; width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+            .students-tbl { font-size: 11px !important; }
+            .students-tbl th, .students-tbl td { border: 1px solid #777 !important; padding: 7px !important; }
+            .students-tbl thead tr { background: #eee !important; color: #000 !important; }
+            .file-link-btn { color: #000 !important; background: none !important; border: 0 !important; }
+        }
+    </style>
+<script>
+(function(){
+  try {
+    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    if (!user || user.role !== 'supervisor') window.location.replace('login.html');
+  } catch (_) { window.location.replace('login.html'); }
+})();
+</script>
+</head>
+<body>
+    <div class="app-container">
+        <aside class="sidebar">
+            <div class="logo-area">
+                <h2>UjRide</h2>
+                <p>منصة النقل الجامعي الذكي - جامعة جدة</p>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">بوابة المشرف</div>
+                <a href="supervisor-home.html" class="menu-item"><i class="fa-solid fa-house"></i><span>الصفحة الرئيسية</span></a>
+                <a href="supervisor.html" class="menu-item"><i class="fa-solid fa-chart-line"></i><span>متابعة الأسطول والرحلات</span></a>
+                <a href="supervisor-students.html" class="menu-item active"><i class="fa-solid fa-users"></i><span>سجل الطالبات والجداول</span></a>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">الحساب</div>
+                <a href="login.html" onclick="logoutUser(event)" class="menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>تسجيل الخروج</span></a>
+            </div>
+        </aside>
+
+        <main>
+            <header>
+                <div class="search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input id="studentFilterInput" type="text" placeholder="ابحث باسم الطالبة، الرقم الجامعي، أو الحي (الصفا / المروة)..." oninput="renderStudentsList()">
+                </div>
+                <div class="user-info">
+                    <div style="text-align:left;">
+                        <div id="supStudentsHeaderName" style="font-weight:800; color:var(--primary-dark); font-size:14px;">إشراف النقل الجامعي</div>
+                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600;">مراجعة البيانات والجداول</div>
+                    </div>
+                    <div class="avatar-circle"><i class="fa-solid fa-users"></i></div>
+                </div>
+            </header>
+
+            <div class="content-area">
+                <h1 class="page-title">سجل الطالبات والجداول الدراسية</h1>
+
+                <div class="card">
+                    <div class="toolbar-row">
+                        <h3 style="margin:0; color:var(--primary-dark); font-size:17px;">قائمة الطالبات المسجلات في المنصة</h3>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <select id="districtFilterSelect" onchange="renderStudentsList()" style="padding:8px 12px; border-radius:9px; border:1.5px solid #d8c7eb; font-family:inherit; font-weight:700; color:var(--primary-dark);">
+                                <option value="ALL">جميع الأحياء</option>
+                                <option value="حي الصفا - جدة">حي الصفا - جدة</option>
+                                <option value="حي المروة - جدة">حي المروة - جدة</option>
+                            </select>
+                            <button type="button" class="exp-btn secondary" onclick="exportStudentsCSV()">
+                                <i class="fa-solid fa-file-csv"></i> تصدير السجل (CSV)
+                            </button>
+                            <button type="button" class="exp-btn" onclick="window.print()">
+                                <i class="fa-solid fa-print"></i> طباعة التقرير
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="districtCountsBar" class="district-stats"></div>
+
+                    <div style="overflow-x:auto;">
+                        <table class="students-tbl">
+                            <thead>
+                                <tr>
+                                    <th>الاسم الكامل</th>
+                                    <th>الرقم الجامعي</th>
+                                    <th>الحي السكني</th>
+                                    <th>عنوان السكن والإحداثيات</th>
+                                    <th>الجدول الدراسي المرفوع</th>
+                                </tr>
+                            </thead>
+                            <tbody id="studentsListBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+
+
+
+    <div id="scheduleModal" class="schedule-modal-backdrop" onclick="closeScheduleModal(event)">
+        <div class="schedule-modal-card" onclick="event.stopPropagation()">
+            <div class="schedule-modal-head">
+                <strong id="scheduleModalTitle" style="color:var(--primary-dark); font-size:15px;">معاينة الجدول الدراسي</strong>
+                <button type="button" class="schedule-modal-close" onclick="closeScheduleModal()">إغلاق</button>
+            </div>
+            <div id="scheduleModalBody" style="text-align:center;"></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
+    <script src="js/ujride-core.js"></script>
+    <script>
+        let supervisorStudents = [];
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[ch]));
+        }
+
+        function showStudentsError(message) {
+            document.getElementById('studentsListBody').innerHTML =
+                `<tr><td colspan="5" style="text-align:center;padding:24px;color:#b91c1c;">${escapeHtml(message)}</td></tr>`;
+            document.getElementById('districtCountsBar').textContent = '';
+        }
+
+
+        async function loadStudentsFromDatabase() {
+            const tbody = document.getElementById('studentsListBody');
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;">جاري تحميل بيانات الطالبات من قاعدة البيانات...</td></tr>';
+
+            if (!window.UJRideSupabase) {
+                showStudentsError('تعذر الاتصال بـ Supabase. تأكدي من تحميل إعدادات الاتصال.');
+                return;
+            }
+
+            const { data: sessionData, error: sessionError } = await UJRideSupabase.auth.getSession();
+            const session = sessionData?.session;
+            if (sessionError || !session?.access_token) {
+                showStudentsError('انتهت جلسة الدخول. سجّلي الدخول بحساب المشرفة مرة أخرى.');
+                return;
+            }
+
+            const { data, error } = await UJRideSupabase.functions.invoke('list-students', {
+                headers: { Authorization: `Bearer ${session.access_token}` }
+            });
+
+            if (error) {
+                console.error('LIST STUDENTS FUNCTION ERROR:', error);
+                showStudentsError('تعذر تحميل بيانات الطالبات. تأكدي من نشر دالة list-students ثم أعيدي المحاولة.');
+                return;
+            }
+            if (!data?.ok || !Array.isArray(data.students)) {
+                showStudentsError(data?.error || 'لم نتمكن من تحميل سجل الطالبات.');
+                return;
+            }
+
+            supervisorStudents = data.students;
+            const currentUser = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            if (currentUser?.name) {
+                document.getElementById('supStudentsHeaderName').textContent = currentUser.name;
+            }
+            renderStudentsList();
+        }
+
+        function openScheduleFile(studentId) {
+            const student = supervisorStudents.find((item) => item.id === studentId);
+            if (!student?.scheduleUrl) {
+                alert('لا يوجد ملف جدول دراسي مرفوع لهذه الطالبة.');
+                return;
+            }
+
+            const modal = document.getElementById('scheduleModal');
+            const titleEl = document.getElementById('scheduleModalTitle');
+            const bodyEl = document.getElementById('scheduleModalBody');
+            titleEl.textContent = `الجدول الدراسي — ${student.name}`;
+            const url = student.scheduleUrl;
+            const isPdf = /\.pdf(?:[?#]|$)/i.test(student.scheduleName || url);
+            bodyEl.innerHTML = isPdf
+                ? `<iframe src="${escapeHtml(url)}" title="الجدول الدراسي" style="width:100%;height:70vh;border:0;border-radius:10px;"></iframe>`
+                : `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">فتح ملف الجدول الدراسي</a><br><img src="${escapeHtml(url)}" alt="الجدول الدراسي" style="max-width:100%;max-height:65vh;margin-top:12px;border-radius:10px;">`;
+            modal.style.display = 'flex';
+        }
+
+        function closeScheduleModal() {
+            document.getElementById('scheduleModal').style.display = 'none';
+            document.getElementById('scheduleModalBody').innerHTML = '';
+        }
+
+        function renderStudentsList() {
+            const q = (document.getElementById('studentFilterInput').value || '').trim().toLowerCase();
+            const distFilter = document.getElementById('districtFilterSelect').value;
+            const tbody = document.getElementById('studentsListBody');
+            const allList = supervisorStudents;
+
+            const safaCount = allList.filter((s) => (s.district || '').includes('الصفا')).length;
+            const marwaCount = allList.filter((s) => (s.district || '').includes('المروة')).length;
+            document.getElementById('districtCountsBar').innerHTML = `
+                <span class="stat-chip">الإجمالي: ${allList.length}</span>
+                <span class="stat-chip">حي الصفا: ${safaCount}</span>
+                <span class="stat-chip">حي المروة: ${marwaCount}</span>
+            `;
+
+            const filtered = allList.filter((st) => {
+                const matchesDist = distFilter === 'ALL' || st.district === distFilter;
+                const hay = `${st.name} ${st.id} ${st.district} ${st.homeAddress}`.toLowerCase();
+                return matchesDist && (!q || hay.includes(q));
+            });
+
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">لا توجد طالبات مسجلات مطابقة للبحث حالياً.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((st) => {
+                const scheduleCell = st.scheduleUrl
+                    ? `<button type="button" class="file-link-btn" onclick="openScheduleFile('${escapeHtml(st.id)}')"><i class="fa-regular fa-file-lines"></i> ${escapeHtml(st.scheduleName || 'عرض الجدول')}</button>`
+                    : '<span style="color:var(--text-muted);font-size:12.5px;">لم يُرفع بعد</span>';
+                const coordinates = (st.latitude != null && st.longitude != null)
+                    ? `${escapeHtml(st.latitude)}, ${escapeHtml(st.longitude)}` : 'غير متوفرة';
+
+                return `<tr>
+                    <td><strong>${escapeHtml(st.name)}</strong></td>
+                    <td>${escapeHtml(st.id)}</td>
+                    <td>${escapeHtml(st.district || 'غير محدد')}</td>
+                    <td><div style="font-weight:700;">${escapeHtml(st.homeAddress || 'غير محدد')}</div>
+                        <div style="font-size:11.5px;color:var(--text-muted);">${coordinates}</div></td>
+                    <td>${scheduleCell}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function exportStudentsCSV() {
+            const list = supervisorStudents;
+            const header = ['الاسم الكامل', 'الرقم الجامعي', 'الحي السكني', 'الفرع', 'العنوان', 'خط العرض', 'خط الطول', 'ملف الجدول'];
+            const rows = list.map((s) => [
+                s.name, s.id, s.district, s.campusBranch, s.homeAddress,
+                s.latitude, s.longitude, s.scheduleName || 'غير مرفوع'
+            ]);
+            const csv = '\uFEFF' + [header, ...rows].map((r) =>
+                r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')
+            ).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'ujride-students-report.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        async function logoutUser(e) {
+            e.preventDefault();
+            if (window.UJRideSupabase) await UJRideSupabase.auth.signOut();
+            UJRideCore.clearSession();
+            window.location.replace('login.html');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => { loadStudentsFromDatabase(); });
+    </script>
+</body>
+</html>

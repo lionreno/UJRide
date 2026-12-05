@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UjRide - حجز رحلة</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Page-specific styles for booking.html */
+        .booking-layout {
+            display: grid;
+            grid-template-columns: 1.2fr 0.8fr;
+            gap: 24px;
+            align-items: start;
+        }
+        .form-grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .field-group { margin-bottom: 16px; }
+        .field-group label {
+            display: block;
+            font-weight: 700;
+            color: var(--text-muted);
+            margin-bottom: 7px;
+            font-size: 13.5px;
+        }
+        .field-group input,
+        .field-group select {
+            width: 100%;
+            background-color: var(--input-bg);
+            border: 1.5px solid transparent;
+            padding: 12px 14px;
+            border-radius: 9px;
+            font-size: 14px;
+            outline: none;
+            color: var(--text-main);
+        }
+        .field-group input:focus,
+        .field-group select:focus {
+            border-color: var(--primary-main);
+            background-color: #fff;
+        }
+        .trip-type-toggle {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .type-btn {
+            flex: 1;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1.5px solid #dfd3ec;
+            background: #faf7fd;
+            color: var(--primary-dark);
+            font-weight: 800;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .type-btn.active {
+            background: var(--primary-dark);
+            color: #fff;
+            border-color: var(--primary-dark);
+        }
+        .route-info-banner {
+            background: #f4effa;
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 14px;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--primary-dark);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .algo-info-box {
+            background: #faf5ff;
+            border: 1px dashed #c084fc;
+            border-radius: 10px;
+            padding: 11px 14px;
+            margin-bottom: 18px;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #581c87;
+            line-height: 1.6;
+        }
+        .summary-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 22px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+        }
+        .summary-title {
+            font-size: 17px;
+            font-weight: 800;
+            color: var(--primary-dark);
+            margin: 0 0 14px 0;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #f0e8f8;
+        }
+        .summary-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 9px 0;
+            border-bottom: 1px dashed #efe7f7;
+            font-size: 13.5px;
+            gap: 10px;
+        }
+        .summary-row span:first-child { color: var(--text-muted); font-weight: 600; }
+        .summary-row span:last-child { color: var(--primary-dark); font-weight: 800; text-align: left; }
+        .success-box {
+            display: none;
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+            border-radius: 12px;
+            padding: 16px 18px;
+            margin-bottom: 18px;
+            font-weight: 700;
+            font-size: 14px;
+        }
+        .success-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+        .btn-outline-purple {
+            background: #fff;
+            color: var(--primary-dark);
+            border: 1.5px solid var(--primary-dark);
+            border-radius: 9px;
+            padding: 9px 14px;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        @media (max-width: 950px) {
+            .booking-layout { grid-template-columns: 1fr; }
+            .form-grid-2 { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Portal navigation sidebar -->
+        <aside class="sidebar">
+            <div class="logo-area">
+                <h2>UjRide</h2>
+                <p>منصة النقل الجامعي الذكي - جامعة جدة</p>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">بوابة الطالبة</div>
+                <a href="index.html" class="menu-item"><i class="fa-solid fa-table-cells-large"></i><span>الصفحة الرئيسية</span></a>
+                <a href="booking.html" class="menu-item active"><i class="fa-regular fa-calendar-check"></i><span>حجز رحلة</span></a>
+                <a href="my-trips.html" class="menu-item"><i class="fa-solid fa-bus-simple"></i><span>رحلاتي</span></a>
+                <a href="tracking.html" class="menu-item"><i class="fa-solid fa-location-dot"></i><span>التتبع المباشر</span></a>
+            </div>
+            <div class="menu-section">
+                <div class="menu-title">الحساب</div>
+                <a href="edit-profile.html" class="menu-item"><i class="fa-regular fa-user"></i><span>تحديث بيانات الطالبة</span></a>
+                <a href="login.html" onclick="logoutUser(event)" class="menu-item"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>تسجيل الخروج</span></a>
+            </div>
+        </aside>
+
+        <main>
+            <header>
+                <div class="search-box">
+                    <i class="fa-solid fa-bus" style="color: var(--primary-dark); font-size: 18px;"></i>
+                    <span style="font-weight: 800; color: var(--primary-dark); font-size: 14.5px;">UjRide — حجز رحلة جامعية ذكية</span>
+                </div>
+                <div class="user-info">
+                    <div style="text-align:left;">
+                        <div id="headerUserName" style="font-weight:800; color:var(--primary-dark); font-size:14px;">زائرة</div>
+                        <div id="headerUserSub" style="font-size:11.5px; color:var(--text-muted); font-weight:600;"></div>
+                    </div>
+                    <div class="avatar-circle"><i class="fa-regular fa-user"></i></div>
+                </div>
+            </header>
+
+            <!-- Main page content container -->
+            <div class="content-area">
+                <h1 class="page-title">حجز رحلة جديدة</h1>
+
+                <div id="bookingSuccessBox" class="success-box">
+                    <div id="bookingSuccessText"></div>
+                    <div class="success-actions">
+                        <a href="index.html" class="btn-outline-purple"><i class="fa-solid fa-house"></i> العودة للصفحة الرئيسية</a>
+                        <a href="my-trips.html" class="btn-outline-purple"><i class="fa-solid fa-bus-simple"></i> عرض رحلاتي</a>
+                        <a href="tracking.html" class="btn-outline-purple"><i class="fa-solid fa-location-dot"></i> التتبع المباشر</a>
+                    </div>
+                </div>
+
+                <div class="booking-layout">
+                    <form id="bookingForm" onsubmit="confirmBooking(event)" class="card">
+                        <div class="trip-type-toggle">
+                            <button type="button" id="btnToCampus" class="type-btn active" onclick="setTripDirection('to_campus', this)">
+                                <i class="fa-solid fa-school"></i> ذهاب إلى الجامعة
+                            </button>
+                            <button type="button" id="btnFromCampus" class="type-btn" onclick="setTripDirection('from_campus', this)">
+                                <i class="fa-solid fa-house-user"></i> عودة إلى الحي
+                            </button>
+                        </div>
+
+                        <div class="route-info-banner">
+                            <i class="fa-solid fa-route"></i>
+                            <span id="routeBannerText">المسار المعتمد من بياناتكِ: حي الصفا - جدة ← جامعة جدة - فرع الفيصلية</span>
+                        </div>
+
+                        <div id="dijkstraAlgoHint" class="algo-info-box"></div>
+
+                        <div class="form-grid-2">
+                            <div class="field-group">
+                                <label for="tripDate">تاريخ الرحلة</label>
+                                <input id="tripDate" type="date" onchange="refreshSummary()" required>
+                            </div>
+                            <div class="field-group">
+                                <label for="tripTime">وقت الانطلاق</label>
+                                <select id="tripTime" onchange="applyAutoCVRPTW()" required>
+                                    <option value="07:00 ص">07:00 ص</option>
+                                    <option value="07:15 ص">07:15 ص</option>
+                                    <option value="08:30 ص">08:30 ص</option>
+                                    <option value="09:00 ص">09:00 ص</option>
+                                    <option value="01:30 م">01:30 م</option>
+                                    <option value="02:00 م">02:00 م</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-grid-2">
+                            <div class="field-group">
+                                <label for="busSelect">الحافلة المخصصة</label>
+                                <select id="busSelect" onchange="refreshSummary()" required></select>
+                            </div>
+                            <div class="field-group">
+                                <label for="seatSelect">اختيار المقعد</label>
+                                <select id="seatSelect" onchange="refreshSummary()">
+                                    <option value="A-01">A-01 (نافذة)</option>
+                                    <option value="A-02">A-02 (ممر)</option>
+                                    <option value="B-04" selected>B-04 (نافذة)</option>
+                                    <option value="B-05">B-05 (ممر)</option>
+                                    <option value="C-08">C-08 (نافذة)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn-purple" style="width:100%; padding:14px; font-size:15.5px;">
+                            <i class="fa-solid fa-check-circle"></i> تأكيد حجز الرحلة
+                        </button>
+                    </form>
+
+                    <div class="summary-card">
+                        <h3 class="summary-title">ملخص الحجز</h3>
+                        <div class="summary-row">
+                            <span>اسم الطالبة</span>
+                            <span id="sumStudentName">زائرة</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>الرقم الجامعي</span>
+                            <span id="sumStudentId">—</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>نوع الرحلة</span>
+                            <span id="sumTripType">ذهاب إلى الجامعة</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>المسار</span>
+                            <span id="sumRoute">حي الصفا - جدة ← جامعة جدة - فرع الفيصلية</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>التاريخ والوقت</span>
+                            <span id="sumDateTime">—</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>الحافلة والمشغل</span>
+                            <span id="sumBus">—</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>رقم المقعد</span>
+                            <span id="sumSeat">B-04</span>
+                        </div>
+                        <div class="summary-row" style="border-bottom:none;">
+                            <span>حالة الحجز</span>
+                            <span style="color:#16a34a;">جاهزة للتأكيد</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Load fleet and street datasets before core logic -->
+    <script src="js/buses-data.js"></script>
+    <script src="js/streets-data.js"></script>
+    <script src="js/ujride-core.js"></script>
+    <script>
+// Client-side logic for booking.html — handles UI state, routing algorithms, and localStorage sync
+
+        let currentDirection = 'to_campus';
+        let latestShortestCalc = { path: [], estimatedMinutes: 15 };
+        let latestBusCapacity = 30;
+
+        // Populates the bus select dropdown dynamically from UJRideCore.FLEET_POOL
+        // Dynamically populates the bus selection dropdown from UJRideCore.FLEET_POOL with district labels.
+        function populateBusSelectOptions() {
+            const busSelect = document.getElementById('busSelect');
+            if (!busSelect) return;
+            busSelect.innerHTML = UJRideCore.FLEET_POOL.map((bus) => {
+                const shortDistrict = bus.districtShort || (bus.district.includes('المروة') ? 'حي المروة' : 'حي الصفا');
+                return `<option value="${bus.busNumber}|${bus.operator}">${bus.busNumber} — ${bus.operator} (${shortDistrict})</option>`;
+            }).join('');
+        }
+
+        // Determines pickup, destination, and route text based on the student's district and trip direction
+        // Computes Dijkstra shortest-path distance, ETA, and waypoint sequence for the student's district.
+        function getRouteDetails(student) {
+            const district = UJRideCore.normalizeDistrict(student && student.district);
+            const campus = (student && student.branch) ? student.branch : 'جامعة جدة - فرع الفيصلية';
+
+            if (currentDirection === 'to_campus') {
+                return {
+                    typeLabel: 'ذهاب إلى الجامعة',
+                    pickup: district,
+                    destination: campus,
+                    routeText: `${district} ← ${campus}`
+                };
+            }
+            return {
+                typeLabel: 'عودة إلى الحي',
+                pickup: campus,
+                destination: district,
+                routeText: `${campus} ← ${district}`
+            };
+        }
+
+        // Switches between outbound (to campus) and return (from campus) trips and sets the default departure time
+        // Switches trip direction ('Outbound to Campus' vs 'Return to District'), updates default time, and recalculates CVRPTW.
+        function setTripDirection(dir, btn) {
+            currentDirection = dir;
+            document.querySelectorAll('.type-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            const timeEl = document.getElementById('tripTime');
+            timeEl.value = dir === 'to_campus' ? '07:00 ص' : '01:30 م';
+            applyAutoCVRPTW();
+        }
+
+        // Runs the routing and assignment algorithms to auto-select the optimal bus and display shortest-path details
+        // Invokes UJRideCore.assignBusAndRouteCVRPTW to automatically recommend the optimal bus, seat, and route.
+        function applyAutoCVRPTW() {
+            const student = UJRideCore.getCurrentStudent();
+            const routeInfo = getRouteDetails(student);
+            const timeVal = document.getElementById('tripTime').value;
+
+            const cvrptw = UJRideCore.assignBusAndRouteCVRPTW({
+                district: (student && student.district) || 'حي الصفا - جدة',
+                timeStr: timeVal,
+                tripType: routeInfo.typeLabel
+            });
+
+            latestShortestCalc = {
+                path: cvrptw.shortestPath,
+                estimatedMinutes: cvrptw.estimatedMinutes
+            };
+            latestBusCapacity = cvrptw.capacity || 30;
+
+            const busSelect = document.getElementById('busSelect');
+            const targetVal = `${cvrptw.busNumber}|${cvrptw.operator}`;
+            if ([...busSelect.options].some((o) => o.value === targetVal)) {
+                busSelect.value = targetVal;
+            }
+
+            document.getElementById('dijkstraAlgoHint').innerHTML = `
+                <div><i class="fa-solid fa-diagram-project"></i> <b>المسار الأقصر:</b> ${cvrptw.shortestPath.join(' ← ')} (${cvrptw.estimatedMinutes} دقيقة)</div>
+                <div><i class="fa-solid fa-bus-simple"></i> حافلة ${cvrptw.busNumber} (المقاعد المتاحة: ${cvrptw.remainingSeats} من ${latestBusCapacity})</div>
+            `;
+
+            refreshSummary();
+        }
+
+        // Updates the live booking summary card and top header whenever form inputs change
+        // Live-updates the right-hand booking summary panel whenever date, time, bus, or seat inputs change.
+        function refreshSummary() {
+            const student = UJRideCore.getCurrentStudent();
+            const routeInfo = getRouteDetails(student);
+            const dateVal = document.getElementById('tripDate').value;
+            const timeVal = document.getElementById('tripTime').value;
+            const [busNum, operator] = document.getElementById('busSelect').value.split('|');
+            const seat = document.getElementById('seatSelect').value;
+
+            document.getElementById('headerUserName').textContent = (student && student.name) ? student.name : 'زائرة';
+            document.getElementById('headerUserSub').textContent = (student && student.id) ? `الرقم الجامعي: ${student.id}` : '';
+
+            document.getElementById('routeBannerText').textContent = `المسار المعتمد من بياناتكِ: ${routeInfo.routeText}`;
+            document.getElementById('sumStudentName').textContent = (student && student.name) ? student.name : 'زائرة';
+            document.getElementById('sumStudentId').textContent = (student && student.id) ? student.id : 'غير محدد';
+            document.getElementById('sumTripType').textContent = routeInfo.typeLabel;
+            document.getElementById('sumRoute').textContent = routeInfo.routeText;
+            document.getElementById('sumDateTime').textContent = `${dateVal || 'اليوم'} • ${timeVal}`;
+            document.getElementById('sumBus').textContent = `${busNum} • ${operator}`;
+            document.getElementById('sumSeat').textContent = seat;
+        }
+
+        // Validates the active student session, saves the new booking to localStorage, and displays confirmation
+        // Validates form inputs, constructs a complete booking record with Dijkstra waypoints, persists it to localStorage,
+        // and displays the booking confirmation card.
+        function confirmBooking(e) {
+            e.preventDefault();
+            const student = UJRideCore.getCurrentStudent();
+            if (!student || !student.name) {
+                alert('يرجى تسجيل الدخول أو إنشاء حساب أولاً لإتمام الحجز.');
+                window.location.href = 'login.html';
+                return;
+            }
+
+            const routeInfo = getRouteDetails(student);
+            const dateVal = document.getElementById('tripDate').value;
+            const timeVal = document.getElementById('tripTime').value;
+            const [busNum, operator] = document.getElementById('busSelect').value.split('|');
+            const seat = document.getElementById('seatSelect').value;
+
+            const formattedDate = dateVal
+                ? new Date(dateVal + 'T00:00:00').toLocaleDateString('ar-SA', { weekday: 'long', month: 'short', day: 'numeric' })
+                : 'اليوم';
+
+            const bookingRecord = {
+                id: 'BK-' + Date.now(),
+                studentId: student.id,
+                studentName: student.name,
+                tripType: routeInfo.typeLabel,
+                district: routeInfo.pickup,
+                destination: routeInfo.destination,
+                homeAddress: student.homeAddress,
+                lat: student.lat,
+                lng: student.lng,
+                date: formattedDate,
+                rawDate: dateVal,
+                time: timeVal,
+                busNumber: busNum,
+                operator,
+                seat,
+                shortestPath: latestShortestCalc.path,
+                estimatedMinutes: latestShortestCalc.estimatedMinutes,
+                status: 'مؤكدة',
+                createdAt: new Date().toISOString()
+            };
+
+            const allBookings = JSON.parse(localStorage.getItem(UJRideCore.KEYS.BOOKINGS) || '[]');
+            allBookings.push(bookingRecord);
+            localStorage.setItem(UJRideCore.KEYS.BOOKINGS, JSON.stringify(allBookings));
+            localStorage.setItem(UJRideCore.KEYS.ACTIVE_BOOKING, JSON.stringify(bookingRecord));
+
+            const box = document.getElementById('bookingSuccessBox');
+            const text = document.getElementById('bookingSuccessText');
+            text.innerHTML = `<i class="fa-solid fa-circle-check"></i> تم تأكيد حجزكِ (${routeInfo.typeLabel}) على الحافلة <b>${busNum}</b> (${formattedDate} — ${timeVal})، مقعد <b>${seat}</b>.`;
+            box.style.display = 'block';
+            box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        // Clears the current user session from localStorage and redirects to the login page
+        // Terminates the current session and navigates to the login screen.
+        function logoutUser(e) {
+            e.preventDefault();
+            UJRideCore.clearSession();
+            window.location.href = 'login.html';
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            populateBusSelectOptions();
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('tripDate').value = today;
+            applyAutoCVRPTW();
+        });
+    </script>
+</body>
+</html>
