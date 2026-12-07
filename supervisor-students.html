@@ -120,7 +120,7 @@
 <script>
 (function(){
   try {
-    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    const user = JSON.parse(sessionStorage.getItem('currentUser') || 'null');
     if (!user || user.role !== 'supervisor') window.location.replace('login.html');
   } catch (_) { window.location.replace('login.html'); }
 })();
@@ -265,7 +265,7 @@
             }
 
             supervisorStudents = data.students;
-            const currentUser = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            const currentUser = JSON.parse(sessionStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
             if (currentUser?.name) {
                 document.getElementById('supStudentsHeaderName').textContent = currentUser.name;
             }

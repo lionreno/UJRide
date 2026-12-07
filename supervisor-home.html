@@ -16,7 +16,7 @@
 @media(max-width:700px){.home-grid{grid-template-columns:1fr}.welcome-panel h1{font-size:22px}}
 </style>
 <script>
-(function(){try{const u=JSON.parse(localStorage.getItem('currentUser')||'null');if(!u||u.role!=='supervisor')location.replace('login.html');}catch(_){location.replace('login.html');}})();
+(function(){try{const u=JSON.parse(sessionStorage.getItem('currentUser')||'null');if(!u||u.role!=='supervisor')location.replace('login.html');}catch(_){location.replace('login.html');}})();
 </script>
 </head>
 <body>
@@ -44,6 +44,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase-client.js"></script><script src="js/ujride-core.js"></script>
 <script>
 async function logoutUser(e){e.preventDefault();try{if(window.UJRideSupabase)await UJRideSupabase.auth.signOut();}catch(err){console.warn('Sign out issue:',err);}finally{if(window.UJRideCore)UJRideCore.clearSession();location.replace('login.html');}}
-window.addEventListener('DOMContentLoaded',()=>{try{const u=JSON.parse(localStorage.getItem('currentUser')||'null');if(u&&u.role==='supervisor'){document.getElementById('supHomeName').textContent=u.name||'المشرف';if(u.zone)document.getElementById('supHomeSub').textContent='النطاق: '+u.zone;}}catch(_){}});
+window.addEventListener('DOMContentLoaded',()=>{try{const u=JSON.parse(sessionStorage.getItem('currentUser')||'null');if(u&&u.role==='supervisor'){document.getElementById('supHomeName').textContent=u.name||'المشرف';if(u.zone)document.getElementById('supHomeSub').textContent='النطاق: '+u.zone;}}catch(_){}});
 </script>
 </body></html>

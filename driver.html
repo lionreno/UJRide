@@ -155,7 +155,7 @@
 <script>
 (function(){
   try {
-    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    const user = JSON.parse(sessionStorage.getItem('currentUser') || 'null');
     if (!user || user.role !== 'driver') window.location.replace('login.html');
   } catch (_) { window.location.replace('login.html'); }
 })();
@@ -184,7 +184,7 @@
             <header>
                 <div class="search-box">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input id="passengerSearch" type="text" placeholder="البحث باسم الطالبة، الرقم الجامعي، الحي أو المقعد..." oninput="renderPassengersTable()">
+                    <input id="passengerSearch" type="text" placeholder="البحث باسم الطالبة، الحي أو المقعد..." oninput="renderPassengersTable()">
                 </div>
                 <div class="user-info">
                     <div style="text-align:left;">
@@ -222,7 +222,7 @@
                         <div id="boardedPassengersCount" class="d-stat-val" style="color:#16a34a;">0</div>
                     </div>
                     <div class="d-stat-card">
-                        <div class="d-stat-label">بانتظار الصعود / غياب</div>
+                        <div class="d-stat-label">بانتظار الصعود فقط</div>
                         <div id="pendingPassengersCount" class="d-stat-val" style="color:#d97706;">0</div>
                     </div>
                 </div>
@@ -234,7 +234,6 @@
                             <thead>
                                 <tr>
                                     <th>اسم الطالبة</th>
-                                    <th>الرقم الجامعي</th>
                                     <th>الحي وموقع المنزل</th>
                                     <th>الحافلة والموعد</th>
                                     <th>المقعد</th>
@@ -282,81 +281,83 @@
             return assignedDriverBus;
         }
 
-        // Fetches confirmed student bookings for the trip, enriches them with student coordinates/boarding status,
-        // and sorts passengers by Haversine proximity to the university.
-        function getRealPassengersOnly() {
-            const realBookings = UJRideCore.getAllBookings();
-            const students = UJRideCore.getAllStudents();
-            const savedStatuses = JSON.parse(localStorage.getItem(UJRideCore.KEYS.BOARDING_STATUS) || '{}');
+        let driverPassengers = [];
+        let driverPassengerRefreshTimer = null;
 
-            const activeReal = realBookings
-                .filter((b) => b.status !== 'ملغاة' && b.status !== 'cancelled')
-                .map((b, idx) => {
-                    const matchedStudent = students.find((s) => s.id === String(b.studentId || '').trim()) || {};
-                    const dist = UJRideCore.normalizeDistrict(b.district || matchedStudent.district);
-                    const defCoords = UJRideCore.DISTRICT_COORDS[dist] || [21.5920, 39.1950];
-                    const id = String(b.id || `REAL-${idx}`);
-                    return {
-                        id,
-                        studentName: b.studentName || matchedStudent.name || 'طالبة جامعة جدة',
-                        studentId: b.studentId || matchedStudent.id || '—',
-                        district: dist,
-                        homeAddress: b.homeAddress || matchedStudent.homeAddress || 'موقع المنزل المسجل',
-                        lat: Number(b.lat ?? matchedStudent.lat ?? defCoords[0]),
-                        lng: Number(b.lng ?? matchedStudent.lng ?? defCoords[1]),
-                        busNumber: String(b.busNumber || b.bus || '').trim(),
-                        time: b.time || '07:15 ص',
-                        seat: b.seat || 'B-04',
-                        boardingStatus: savedStatuses[id] || b.boardingStatus || 'بانتظار الصعود'
-                    };
-                });
-
-            return activeReal.sort((a, b) => {
-                const distA = UJRideCore.haversineKm([a.lat, a.lng], UJRideCore.UNIVERSITY_NODE.coords);
-                const distB = UJRideCore.haversineKm([b.lat, b.lng], UJRideCore.UNIVERSITY_NODE.coords);
-                return distB - distA;
-            });
+        function escapeDriverHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
         }
 
-        // Updates a student's boarding state ('Boarded' vs 'Waiting') and syncs it across all booking records.
-        function setBoardingStatus(passengerId, newStatus) {
-            const savedStatuses = JSON.parse(localStorage.getItem(UJRideCore.KEYS.BOARDING_STATUS) || '{}');
-            savedStatuses[passengerId] = newStatus;
-            localStorage.setItem(UJRideCore.KEYS.BOARDING_STATUS, JSON.stringify(savedStatuses));
-
-            [UJRideCore.KEYS.BOOKINGS, UJRideCore.KEYS.LEGACY_BOOKINGS].forEach((key) => {
-                const arr = JSON.parse(localStorage.getItem(key) || '[]');
-                let changed = false;
-                const updated = arr.map((item) => {
-                    if (String(item.id) === String(passengerId)) {
-                        changed = true;
-                        return { ...item, boardingStatus: newStatus };
-                    }
-                    return item;
-                });
-                if (changed) localStorage.setItem(key, JSON.stringify(updated));
-            });
-
-            const activeBooking = JSON.parse(localStorage.getItem(UJRideCore.KEYS.ACTIVE_BOOKING) || 'null');
-            if (activeBooking && String(activeBooking.id) === String(passengerId)) {
-                activeBooking.boardingStatus = newStatus;
-                localStorage.setItem(UJRideCore.KEYS.ACTIVE_BOOKING, JSON.stringify(activeBooking));
+        // Loads a privacy-filtered passenger manifest through a role-checked Supabase RPC.
+        // The driver receives passenger names and boarding details, never university identifiers.
+        async function loadDriverPassengers() {
+            if (!window.UJRideSupabase || !assignedDriverBus) {
+                driverPassengers = [];
+                renderPassengersTable();
+                return;
             }
-
-            showDriverToast(`تم تحديث حالة الصعود إلى: "${newStatus}"`);
+            const { data, error } = await UJRideSupabase.rpc('get_driver_passenger_manifest');
+            if (error) throw error;
+            driverPassengers = (data || []).filter(row => row.bus_number === assignedDriverBus).map(row => {
+                const dbStatus = String(row.boarding_status || 'waiting').toLowerCase();
+                return {
+                    id: row.booking_id,
+                    studentName: row.student_name || 'اسم الطالبة غير متاح',
+                    district: row.district || 'غير محدد',
+                    homeAddress: row.home_address || 'موقع المنزل المسجل',
+                    lat: Number(row.home_latitude ?? 21.5920),
+                    lng: Number(row.home_longitude ?? 39.1950),
+                    busNumber: row.bus_number,
+                    time: row.departure_time || '',
+                    date: row.service_date || '',
+                    seat: row.seat_number || '—',
+                    boardingStatus: dbStatus === 'boarded' ? 'صعدت الحافلة' : dbStatus === 'no_show' ? 'لم تحضر' : 'بانتظار الصعود',
+                    boardingDbStatus: dbStatus
+                };
+            });
             renderPassengersTable();
         }
 
-        // Dispatches a 'bus approaching' alert entry to DRIVER_ALERTS in localStorage for student/supervisor visibility.
-        function notifyStudentApproaching(studentName, busNumber) {
-            const alerts = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVER_ALERTS) || '[]');
-            alerts.unshift({
-                id: 'AL-' + Date.now(),
-                text: `حافلة ${busNumber} تقترب الآن من منزل الطالبة (${studentName}).`,
-                time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
-            });
-            localStorage.setItem(UJRideCore.KEYS.DRIVER_ALERTS, JSON.stringify(alerts.slice(0, 20)));
-            showDriverToast(`تم إرسال تنبيه اقتراب الحافلة (${busNumber}) إلى الطالبة ${studentName}.`);
+        // Writes the driver's boarding decision to boarding_records in Supabase.
+        async function setBoardingStatus(passengerId, newStatus) {
+            const dbStatus = newStatus === 'صعدت الحافلة' ? 'boarded' : 'no_show';
+            const passenger = driverPassengers.find(item => String(item.id) === String(passengerId));
+            if (!passenger) return;
+            try {
+                const { data: authData, error: authError } = await UJRideSupabase.auth.getUser();
+                if (authError) throw authError;
+                if (!authData?.user) throw new Error('انتهت جلسة الدخول. سجّلي الدخول مجدداً.');
+
+                const { data: updatedRows, error: updateError } = await UJRideSupabase
+                    .from('boarding_records')
+                    .update({ status: dbStatus, updated_by: authData.user.id, updated_at: new Date().toISOString() })
+                    .eq('booking_id', passengerId)
+                    .select('booking_id, status');
+                if (updateError) throw updateError;
+                if (!updatedRows || !updatedRows.length) {
+                    throw new Error('لم يتم تحديث سجل الصعود. تأكدي من صلاحية السائق أو وجود سجل boarding_records للحجز.');
+                }
+                passenger.boardingStatus = newStatus;
+                passenger.boardingDbStatus = dbStatus;
+                showDriverToast(`تم تحديث حالة ${passenger.studentName} في قاعدة البيانات: ${newStatus}`);
+                renderPassengersTable();
+            } catch (error) {
+                console.error('DRIVER BOARDING UPDATE ERROR:', error);
+                showDriverToast(error?.message || 'تعذر تحديث حالة الصعود في قاعدة البيانات.');
+            }
+        }
+
+        // Sends a bus-approaching alert through a role-checked Supabase RPC.
+        async function notifyStudentApproaching(bookingId, studentName, busNumber) {
+            try {
+                const { data, error } = await UJRideSupabase.rpc('send_bus_approaching_alert', { p_booking_id: bookingId });
+                if (error) throw error;
+                if (data !== true) throw new Error('لم يؤكد النظام إرسال التنبيه.');
+                showDriverToast(`تم إرسال تنبيه اقتراب الحافلة (${busNumber}) إلى الطالبة ${studentName}.`);
+            } catch (error) {
+                console.error('BUS APPROACHING ALERT ERROR:', error);
+                showDriverToast(error?.message || 'تعذر إرسال التنبيه للطالبة.');
+            }
         }
 
         // Marks the assigned bus trip as 'In Transit' and displays a confirmation toast to the driver.
@@ -393,27 +394,27 @@
                 document.getElementById('totalPassengersCount').textContent = 0;
                 document.getElementById('boardedPassengersCount').textContent = 0;
                 document.getElementById('pendingPassengersCount').textContent = 0;
-                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">بانتظار إسناد حافلة من لوحة المشرف لعرض كشف الطالبات.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">بانتظار إسناد حافلة من لوحة المشرف لعرض كشف الطالبات.</td></tr>`;
                 return;
             }
 
-            const all = getRealPassengersOnly();
+            const all = driverPassengers;
             const filtered = all.filter((p) => {
                 const matchesBus = p.busNumber === assignedDriverBus;
-                const haystack = `${p.studentName} ${p.studentId} ${p.district} ${p.homeAddress} ${p.busNumber} ${p.seat}`.toLowerCase();
+                const haystack = `${p.studentName} ${p.district} ${p.homeAddress} ${p.busNumber} ${p.seat}`.toLowerCase();
                 const matchesQuery = !query || haystack.includes(query);
                 return matchesBus && matchesQuery;
             });
 
             const boardedCount = filtered.filter((p) => p.boardingStatus === 'صعدت الحافلة').length;
-            const pendingCount = filtered.length - boardedCount;
+            const pendingCount = filtered.filter((p) => p.boardingStatus === 'بانتظار الصعود').length;
 
             document.getElementById('totalPassengersCount').textContent = filtered.length;
             document.getElementById('boardedPassengersCount').textContent = boardedCount;
             document.getElementById('pendingPassengersCount').textContent = pendingCount;
 
             if (!filtered.length) {
-                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:var(--text-muted);">لا توجد حجوزات طالبات مسجلة على حافلة ${assignedDriverBus} حالياً.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">لا توجد حجوزات طالبات مسجلة على حافلة ${assignedDriverBus} حالياً.</td></tr>`;
                 return;
             }
 
@@ -424,15 +425,14 @@
 
                 return `
                     <tr>
-                        <td><strong>${p.studentName}</strong></td>
-                        <td>${p.studentId}</td>
+                        <td><strong>${escapeDriverHtml(p.studentName)}</strong></td>
                         <td>
                             <div style="font-weight:800; color:var(--primary-dark);">${p.district}</div>
                             <div style="font-size:12px; color:var(--text-muted);">${p.homeAddress}</div>
                         </td>
-                        <td>${p.busNumber} • ${p.time}</td>
-                        <td><strong>${p.seat}</strong></td>
-                        <td><span class="status-chip ${chipClass}">${p.boardingStatus}</span></td>
+                        <td>${escapeDriverHtml(p.busNumber)} • ${escapeDriverHtml(p.time)}</td>
+                        <td><strong>${escapeDriverHtml(p.seat)}</strong></td>
+                        <td><span class="status-chip ${chipClass}">${escapeDriverHtml(p.boardingStatus)}</span></td>
                         <td>
                             <button type="button" class="board-btn" data-action="board" data-id="${encodeURIComponent(p.id)}">
                                 <i class="fa-solid fa-check"></i> صعدت
@@ -440,7 +440,7 @@
                             <button type="button" class="absent-btn" data-action="absent" data-id="${encodeURIComponent(p.id)}">
                                 غياب
                             </button>
-                            <button type="button" class="notify-btn" data-action="notify" data-name="${encodeURIComponent(p.studentName)}" data-bus="${encodeURIComponent(p.busNumber)}" title="تنبيه بقرب الوصول">
+                            <button type="button" class="notify-btn" data-action="notify" data-id="${encodeURIComponent(p.id)}" data-name="${encodeURIComponent(p.studentName)}" data-bus="${encodeURIComponent(p.busNumber)}" title="تنبيه بقرب الوصول">
                                 <i class="fa-regular fa-bell"></i> تنبيه
                             </button>
                         </td>
@@ -456,7 +456,7 @@
                     } else if (action === 'absent') {
                         setBoardingStatus(decodeURIComponent(btn.dataset.id), 'لم تحضر');
                     } else if (action === 'notify') {
-                        notifyStudentApproaching(decodeURIComponent(btn.dataset.name), decodeURIComponent(btn.dataset.bus));
+                        notifyStudentApproaching(decodeURIComponent(btn.dataset.id), decodeURIComponent(btn.dataset.name), decodeURIComponent(btn.dataset.bus));
                     }
                 });
             });
@@ -471,15 +471,23 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            const u = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            const u = JSON.parse(sessionStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
             if (u && u.name) document.getElementById('driverHeaderName').textContent = u.name;
-            resolveDriverAssignedBus().then(renderPassengersTable);
-
-            window.addEventListener('storage', (ev) => {
-                if (ev.key === UJRideCore.KEYS.DRIVERS || ev.key === UJRideCore.KEYS.BOOKINGS) {
-                    renderPassengersTable();
+            resolveDriverAssignedBus().then(async () => {
+                try {
+                    await loadDriverPassengers();
+                } catch (error) {
+                    console.error('DRIVER BOOKINGS LOAD ERROR:', error);
+                    const tbody = document.getElementById('boardingTableBody');
+                    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;color:#b91c1c;">تعذر تحميل الحجوزات من قاعدة البيانات: ${escapeDriverHtml(error.message || 'خطأ غير معروف')}</td></tr>`;
                 }
             });
+            if (driverPassengerRefreshTimer) clearInterval(driverPassengerRefreshTimer);
+            driverPassengerRefreshTimer = setInterval(() => {
+                if (document.visibilityState === 'visible') {
+                    loadDriverPassengers().catch(error => console.error('DRIVER BOOKINGS REFRESH ERROR:', error));
+                }
+            }, 15000);
         });
     </script>
 </body>

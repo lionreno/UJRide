@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
+        [hidden] { display: none !important; }
         .route-grid {
             display: grid;
             grid-template-columns: 1.4fr 0.9fr;
@@ -110,7 +111,7 @@
 <script>
 (function(){
   try {
-    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    const user = JSON.parse(sessionStorage.getItem('currentUser') || 'null');
     if (!user || user.role !== 'driver') window.location.replace('login.html');
   } catch (_) { window.location.replace('login.html'); }
 })();
@@ -165,14 +166,20 @@
                             <span id="currentStageBadge" style="background:#dcfce7; color:#166534; padding:6px 12px; border-radius:999px; font-size:12px; font-weight:800;">جاري التحميل</span>
                         </div>
 
-                        <div id="driverRouteMap"></div>
+                        <div id="driverRouteMap" hidden></div>
 
                         <div class="route-controls">
+                            <button type="button" id="startShiftBtn" class="r-btn primary" onclick="startDriverShift()">
+                                <i class="fa-solid fa-play"></i> بدء الدوام
+                            </button>
+                            <button type="button" id="endShiftBtn" class="r-btn" onclick="endDriverShift()" disabled>
+                                <i class="fa-solid fa-stop"></i> إنهاء الدوام
+                            </button>
                             <button type="button" class="r-btn primary" onclick="advanceRouteStop()">
                                 <i class="fa-solid fa-location-arrow"></i> تأكيد الوصول للنقطة التالية
                             </button>
-                            <button type="button" class="r-btn gps" onclick="broadcastRealGPS()">
-                                <i class="fa-solid fa-satellite-dish"></i> بث موقعي الفعلي (GPS)
+                            <button type="button" id="gpsToggleBtn" class="r-btn gps" onclick="broadcastRealGPS()" disabled>
+                                <i class="fa-solid fa-satellite-dish"></i> بدء بث موقعي الفعلي (GPS)
                             </button>
                             <button type="button" class="r-btn" onclick="resetRouteStop()">
                                 <i class="fa-solid fa-rotate-left"></i> إعادة ضبط المسار
@@ -185,7 +192,7 @@
 
                     <div class="panel-box">
                         <h3 style="margin:0 0 12px 0; color:var(--primary-dark); font-size:16px;">محطات الاستلام والمسار الأقصر</h3>
-                        <div id="routeStopsList"></div>
+                        <div id="routeStopsList" hidden></div>
 
                         <div style="margin-top:16px; border-top:1px dashed #e5dbee; padding-top:14px;">
                             <label for="roadNoteInput" style="font-size:13px; font-weight:800; color:var(--primary-dark); display:block;">ملاحظة طريق للمشرف / الركاب</label>
@@ -214,6 +221,88 @@
         let currentStops = [];
         let activeStopIdx = 0;
         let assignedRouteBus = '';
+        let gpsWatchId = null;
+        let lastRealGpsCoords = null;
+        let driverAuthUserId = null;
+        let activeDriverShiftId = null;
+        let shiftActionBusy = false;
+
+        function setRouteVisibility(isVisible) {
+            const mapEl = document.getElementById('driverRouteMap');
+            const stopsEl = document.getElementById('routeStopsList');
+            if (mapEl) mapEl.hidden = !isVisible;
+            if (stopsEl) stopsEl.hidden = !isVisible;
+            const stage = document.getElementById('currentStageBadge');
+            if (stage && !isVisible) stage.textContent = 'ابدأ الدوام لإظهار المسار والمحطات';
+            if (isVisible && rMap) setTimeout(() => rMap.invalidateSize(), 120);
+        }
+
+        function setShiftUi(isActive, message) {
+            const startBtn = document.getElementById('startShiftBtn');
+            const endBtn = document.getElementById('endShiftBtn');
+            if (startBtn) startBtn.disabled = isActive || shiftActionBusy;
+            if (endBtn) endBtn.disabled = !isActive || shiftActionBusy;
+            const syncEl = document.getElementById('liveSyncStatus');
+            if (syncEl && message) syncEl.textContent = message;
+        }
+
+        async function loadActiveDriverShift() {
+            const { data: authData, error: authError } = await UJRideSupabase.auth.getUser();
+            if (authError) throw authError;
+            if (!authData?.user) throw new Error('انتهت جلسة الدخول. سجّل الدخول مجدداً.');
+            driverAuthUserId = authData.user.id;
+            const { data, error } = await UJRideSupabase.from('driver_shifts')
+                .select('id, bus_number, started_at, status')
+                .eq('driver_id', driverAuthUserId).eq('status', 'active')
+                .is('ended_at', null).order('started_at', { ascending: false }).limit(1).maybeSingle();
+            if (error) throw error;
+            activeDriverShiftId = data?.id || null;
+            if (data?.bus_number && assignedRouteBus && String(data.bus_number) !== String(assignedRouteBus)) {
+                throw new Error('الحافلة المسجلة في الدوام لا تطابق الحافلة المسندة حالياً. تواصل مع المشرف.');
+            }
+            setShiftUi(!!activeDriverShiftId, activeDriverShiftId ? 'يوجد دوام نشط. يمكنك استئناف بث GPS من هذا الجهاز.' : 'ابدأ الدوام قبل تشغيل بث GPS.');
+            setRouteVisibility(!!activeDriverShiftId);
+            if (activeDriverShiftId && currentStops.length) renderRouteView();
+            return !!activeDriverShiftId;
+        }
+
+        async function startDriverShift() {
+            if (shiftActionBusy || activeDriverShiftId) return;
+            if (!assignedRouteBus) { alert('لا توجد حافلة مسندة لهذا الحساب.'); return; }
+            shiftActionBusy = true; setShiftUi(false);
+            try {
+                const { data, error } = await UJRideSupabase.rpc('start_driver_shift');
+                if (error) throw error;
+                activeDriverShiftId = data;
+                setShiftUi(true, 'بدأ الدوام بنجاح. جارٍ إظهار المسار وتشغيل GPS...');
+                setRouteVisibility(true);
+                renderRouteView();
+                setGpsButtonState(false);
+                broadcastRealGPS();
+            } catch (error) {
+                console.error('START SHIFT ERROR:', error);
+                alert(error.message || 'تعذر بدء الدوام.');
+            } finally { shiftActionBusy = false; setShiftUi(!!activeDriverShiftId); }
+        }
+
+        async function endDriverShift() {
+            if (shiftActionBusy || !activeDriverShiftId) return;
+            if (!confirm('هل أنت متأكد من إنهاء الدوام وإيقاف بث GPS؟')) return;
+            shiftActionBusy = true; setShiftUi(true);
+            try {
+                const { data, error } = await UJRideSupabase.rpc('end_driver_shift');
+                if (error) throw error;
+                if (data !== true) throw new Error('لم يتم العثور على دوام نشط لإنهائه.');
+                stopRealGPS();
+                activeDriverShiftId = null;
+                setGpsButtonState(false);
+                setRouteVisibility(false);
+                setShiftUi(false, 'تم إنهاء الدوام وإيقاف بث GPS.');
+            } catch (error) {
+                console.error('END SHIFT ERROR:', error);
+                alert(error.message || 'تعذر إنهاء الدوام.');
+            } finally { shiftActionBusy = false; setShiftUi(!!activeDriverShiftId); }
+        }
 
         // Loads the active bus assignment saved by the supervisor in Supabase.
         async function loadSupervisorAssignedBus() {
@@ -239,29 +328,56 @@
             return assignedRouteBus;
         }
 
-        // Broadcasts the bus's live GPS coordinates, current stop stage, and status to LIVE_FLEET in localStorage
-        // so student and supervisor maps update in real time.
-        function publishBusPosition(busId, coords, stageTitle, statusText, sourceType) {
-            if (!busId) return;
-            const positions = JSON.parse(localStorage.getItem(UJRideCore.KEYS.LIVE_FLEET) || '{}');
-            const currentUser = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
-            positions[busId] = {
-                bus: busId,
-                lat: Number(coords[0]),
-                lng: Number(coords[1]),
-                stage: stageTitle,
-                status: statusText || 'في المسار',
-                driverName: (currentUser && currentUser.name) || 'كابتن الرحلة',
-                source: sourceType || 'مسار السائق',
-                updatedAt: new Date().toISOString(),
-                updatedTimeLabel: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        // Publishes verified device GPS to the shared Supabase bus_positions row.
+        async function publishBusPosition(busId, coords, stageTitle, statusText, sourceType, positionMeta = {}) {
+            if (!busId || !window.UJRideSupabase) throw new Error('اتصال قاعدة البيانات غير متاح.');
+            const { data: authData, error: authError } = await UJRideSupabase.auth.getUser();
+            if (authError) throw authError;
+            const authUser = authData && authData.user;
+            if (!authUser) throw new Error('انتهت جلسة السائق. سجّل الدخول مجدداً.');
+            driverAuthUserId = authUser.id;
+
+            const payload = {
+                bus_number: String(busId),
+                latitude: Number(coords[0]),
+                longitude: Number(coords[1]),
+                heading: Number.isFinite(positionMeta.heading) ? positionMeta.heading : null,
+                speed_kmh: Number.isFinite(positionMeta.speedKmh) ? positionMeta.speedKmh : null,
+                updated_by: authUser.id,
+                is_live: true,
+                recorded_at: new Date().toISOString()
             };
-            localStorage.setItem(UJRideCore.KEYS.LIVE_FLEET, JSON.stringify(positions));
+            const { error } = await UJRideSupabase
+                .from('bus_positions')
+                .upsert(payload, { onConflict: 'bus_number' });
+            if (error) throw error;
 
             const syncEl = document.getElementById('liveSyncStatus');
             if (syncEl) {
-                syncEl.innerHTML = `<i class="fa-solid fa-tower-broadcast"></i> تم بث موقع <b>${busId}</b> للمشرف والطالبات الساعة ${positions[busId].updatedTimeLabel}`;
+                const timeLabel = new Date(payload.recorded_at).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                syncEl.innerHTML = `<i class="fa-solid fa-tower-broadcast"></i> تم إرسال GPS الحقيقي للحافلة <b>${busId}</b> إلى قاعدة البيانات الساعة ${timeLabel}`;
             }
+            return payload;
+        }
+
+        function setGpsButtonState(isRunning) {
+            const btn = document.getElementById('gpsToggleBtn');
+            if (!btn) return;
+            const hasShift = !!activeDriverShiftId;
+            btn.disabled = !hasShift || isRunning;
+            btn.innerHTML = isRunning
+                ? '<i class="fa-solid fa-satellite-dish"></i> GPS يعمل الآن'
+                : (hasShift
+                    ? '<i class="fa-solid fa-rotate-right"></i> إعادة تشغيل GPS'
+                    : '<i class="fa-solid fa-lock"></i> يبدأ GPS مع بدء الدوام');
+        }
+
+        function stopRealGPS() {
+            if (gpsWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatchId);
+            gpsWatchId = null;
+            setGpsButtonState(false);
+            const syncEl = document.getElementById('liveSyncStatus');
+            if (syncEl) syncEl.innerHTML = '<i class="fa-solid fa-circle-pause"></i> تم إيقاف بث GPS من جهاز السائق.';
         }
 
         // Constructs the ordered stop sequence (District Origin -> Dijkstra Intermediate Nodes -> University Campus)
@@ -304,18 +420,23 @@
                 { title: `${UJRideCore.UNIVERSITY_NODE.name} (${shortest.estimatedMinutes} دقيقة)`, coords: UJRideCore.UNIVERSITY_NODE.coords }
             ];
             activeStopIdx = 0;
-            renderRouteView();
+            if (activeDriverShiftId) {
+                setRouteVisibility(true);
+                renderRouteView();
+            } else {
+                setRouteVisibility(false);
+            }
         }
 
         // Renders the interactive Leaflet route polyline, current bus marker, and sequential stop checklist.
         function renderRouteView() {
-            if (!currentStops.length || !assignedRouteBus) return;
+            if (!activeDriverShiftId || !currentStops.length || !assignedRouteBus) return;
+            setRouteVisibility(true);
             const bus = assignedRouteBus;
             const stop = currentStops[activeStopIdx];
             document.getElementById('currentStageBadge').textContent = `النقطة الحالية: ${stop.title}`;
 
             const statusLabel = activeStopIdx === currentStops.length - 1 ? 'وصلت الجامعة' : 'في المسار';
-            publishBusPosition(bus, stop.coords, stop.title, statusLabel, 'تحديث السائق');
 
             const listEl = document.getElementById('routeStopsList');
             listEl.innerHTML = currentStops.map((s, i) => {
@@ -337,13 +458,16 @@
                 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
                     attribution: '&copy; Esri', maxZoom: 19
                 }).addTo(rMap);
-                rBusMarker = L.marker(stop.coords).addTo(rMap);
+                rBusMarker = null;
             }
 
             if (rLine) rMap.removeLayer(rLine);
             const latLngs = currentStops.map((x) => x.coords);
             rLine = L.polyline(latLngs, { color: '#581c87', weight: 5, dashArray: '8, 6' }).addTo(rMap);
-            rBusMarker.setLatLng(stop.coords).bindPopup(`<b>موقع الحافلة (${bus}):</b><br>${stop.title}`).openPopup();
+            if (lastRealGpsCoords) {
+                if (!rBusMarker) rBusMarker = L.marker(lastRealGpsCoords).addTo(rMap);
+                rBusMarker.setLatLng(lastRealGpsCoords).bindPopup(`<b>GPS فعلي للحافلة (${bus})</b>`);
+            }
             rMap.fitBounds(rLine.getBounds(), { padding: [28, 28] });
             setTimeout(() => rMap.invalidateSize(), 120);
         }
@@ -355,29 +479,64 @@
             renderRouteView();
         }
 
-        // Reads actual hardware GPS coordinates via navigator.geolocation and publishes them to LIVE_FLEET.
+        // Starts/stops continuous hardware GPS tracking and publishes each valid fix to Supabase.
         function broadcastRealGPS() {
+            if (gpsWatchId !== null) return;
             const bus = assignedRouteBus;
-            if (!bus) return;
-            if (!navigator.geolocation) {
-                alert('المتصفح لا يدعم تحديد الموقع الجغرافي GPS.');
-                return;
-            }
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    const realCoords = [Number(pos.coords.latitude.toFixed(5)), Number(pos.coords.longitude.toFixed(5))];
-                    publishBusPosition(bus, realCoords, 'موقع GPS فعلي مباشر للسائق', 'في المسار (GPS)', 'GPS حي');
-                    if (rMap && rBusMarker) {
-                        rBusMarker.setLatLng(realCoords).bindPopup(`<b>موقع GPS الفعلي (${bus})</b>`).openPopup();
-                        rMap.setView(realCoords, 15);
+            if (!activeDriverShiftId) { alert('ابدأ الدوام أولاً قبل تشغيل GPS.'); return; }
+            if (!bus) { alert('لا توجد حافلة مسندة لهذا الحساب.'); return; }
+            if (!navigator.geolocation) { alert('المتصفح لا يدعم تحديد الموقع الجغرافي GPS.'); return; }
+            if (!window.isSecureContext) { alert('يلزم فتح الموقع عبر HTTPS حتى يسمح المتصفح باستخدام GPS.'); return; }
+
+            const syncEl = document.getElementById('liveSyncStatus');
+            if (syncEl) syncEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جارٍ انتظار أول قراءة GPS من الجهاز...';
+            gpsWatchId = navigator.geolocation.watchPosition(async (pos) => {
+                const lat = Number(pos.coords.latitude);
+                const lng = Number(pos.coords.longitude);
+                if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+                lastRealGpsCoords = [lat, lng];
+                try {
+                    await publishBusPosition(bus, lastRealGpsCoords, 'GPS فعلي مباشر', 'في المسار', 'GPS حي', {
+                        heading: pos.coords.heading,
+                        speedKmh: Number.isFinite(pos.coords.speed) ? pos.coords.speed * 3.6 : null
+                    });
+                    if (typeof L !== 'undefined' && rMap) {
+                        if (!rBusMarker) rBusMarker = L.marker(lastRealGpsCoords).addTo(rMap);
+                        rBusMarker.setLatLng(lastRealGpsCoords).bindPopup(`<b>GPS فعلي للحافلة (${bus})</b>`);
+                        rMap.setView(lastRealGpsCoords, 15);
                     }
-                    document.getElementById('currentStageBadge').textContent = 'النقطة الحالية: موقع GPS مباشر';
-                },
-                () => {
-                    alert('تعذر قراءة موقع GPS من الجهاز، تأكد من تفعيل أذونات الموقع.');
+                    document.getElementById('currentStageBadge').textContent = 'يتم بث الموقع الفعلي الآن';
+                    setGpsButtonState(true);
+                } catch (error) {
+                    console.error('GPS PUBLISH ERROR:', error);
+                    if (syncEl) syncEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> تعذر حفظ GPS: ${String(error.message || error)}`;
                 }
-            );
+            }, (error) => {
+                console.error('GPS WATCH ERROR:', error);
+                if (syncEl) syncEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> تعذر قراءة GPS. تحقّق من إذن الموقع وتشغيل GPS.';
+                stopRealGPS();
+            }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+            setGpsButtonState(true);
         }
+
+
+        window.addEventListener('offline', () => {
+            const syncEl = document.getElementById('liveSyncStatus');
+            if (syncEl) syncEl.innerHTML = '<i class="fa-solid fa-wifi"></i> انقطع اتصال الإنترنت. سيُستأنف إرسال GPS عند عودة الاتصال؛ لا يتم عرض موقع بديل.';
+        });
+        window.addEventListener('online', () => {
+            const syncEl = document.getElementById('liveSyncStatus');
+            if (syncEl && activeDriverShiftId && gpsWatchId === null) {
+                syncEl.innerHTML = '<i class="fa-solid fa-wifi"></i> عاد الاتصال. اضغط إعادة تشغيل GPS لاستئناف البث.';
+            }
+        });
+
+        window.addEventListener('pagehide', () => {
+            if (gpsWatchId !== null && navigator.geolocation) {
+                navigator.geolocation.clearWatch(gpsWatchId);
+                gpsWatchId = null;
+            }
+        });
 
         // Resets the route progress back to the starting point (Stop 0) and broadcasts the reset position.
         function resetRouteStop() {
@@ -385,20 +544,22 @@
             renderRouteView();
         }
 
-        // Saves a driver traffic/road condition alert to DRIVER_ALERTS for the supervisor dashboard.
-        function saveRoadNote() {
-            const txt = document.getElementById('roadNoteInput').value.trim();
-            if (!txt) return;
-            const busLabel = assignedRouteBus || 'سائق';
-            const alerts = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVER_ALERTS) || '[]');
-            alerts.unshift({
-                id: 'NOTE-' + Date.now(),
-                text: `ملاحظة سائق (${busLabel}): ${txt}`,
-                time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
-            });
-            localStorage.setItem(UJRideCore.KEYS.DRIVER_ALERTS, JSON.stringify(alerts.slice(0, 20)));
-            document.getElementById('roadNoteMsg').textContent = 'تم إرسال الملاحظة إلى لوحة المشرف.';
-            document.getElementById('roadNoteInput').value = '';
+        // Sends a road-condition note to the assigned supervisor through a role-checked RPC.
+        async function saveRoadNote() {
+            const input = document.getElementById('roadNoteInput');
+            const msg = document.getElementById('roadNoteMsg');
+            const txt = input.value.trim();
+            if (!txt) { msg.textContent = 'اكتبي الملاحظة أولاً.'; return; }
+            try {
+                const { data, error } = await UJRideSupabase.rpc('send_driver_road_alert', { p_message: txt });
+                if (error) throw error;
+                if (data !== true) throw new Error('لم يؤكد النظام إرسال الملاحظة.');
+                msg.textContent = 'تم إرسال الملاحظة إلى لوحة المشرفة.';
+                input.value = '';
+            } catch (error) {
+                console.error('DRIVER ROAD ALERT ERROR:', error);
+                msg.textContent = error?.message || 'تعذر إرسال الملاحظة. حاولي مرة أخرى.';
+            }
         }
 
         // Terminates the driver session and redirects to login.html.
@@ -410,10 +571,26 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            const u = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            const u = JSON.parse(sessionStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
             if (u && u.name) document.getElementById('driverRouteUserName').textContent = u.name;
-            buildRouteForBus();
+            (async () => {
+                await buildRouteForBus();
+                try {
+                    const hasActiveShift = await loadActiveDriverShift();
+                    if (hasActiveShift) {
+                        // Restore the active shift and route only. GPS requires an explicit driver action.
+                        setGpsButtonState(false);
+                        const syncEl = document.getElementById('liveSyncStatus');
+                        if (syncEl) syncEl.innerHTML = '<i class="fa-solid fa-circle-pause"></i> الدوام نشط، لكن GPS متوقف بعد تحديث الصفحة. اضغط إعادة تشغيل GPS لاستئناف البث.';
+                    }
+                } catch (error) {
+                    console.error('ACTIVE SHIFT LOAD ERROR:', error);
+                    setShiftUi(false, 'تعذر التحقق من الدوام النشط.');
+                }
+            })();
 
+            window.addEventListener('pagehide', stopRealGPS);
+            window.addEventListener('beforeunload', stopRealGPS);
             window.addEventListener('storage', (ev) => {
                 if (ev.key === UJRideCore.KEYS.DRIVERS) {
                     buildRouteForBus();

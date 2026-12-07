@@ -298,11 +298,13 @@
     </div>
 
     <!-- Load fleet and street datasets before core logic -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
     <script src="js/buses-data.js"></script>
     <script src="js/streets-data.js"></script>
     <script src="js/ujride-core.js"></script>
     <script>
-// Client-side logic for booking.html — handles UI state, routing algorithms, and localStorage sync
+// Client-side logic for booking.html — UI state and routing; confirmed bookings are persisted in Supabase.
 
         let currentDirection = 'to_campus';
         let latestShortestCalc = { path: [], estimatedMinutes: 15 };
@@ -409,60 +411,110 @@
             document.getElementById('sumSeat').textContent = seat;
         }
 
-        // Validates the active student session, saves the new booking to localStorage, and displays confirmation
-        // Validates form inputs, constructs a complete booking record with Dijkstra waypoints, persists it to localStorage,
-        // and displays the booking confirmation card.
-        function confirmBooking(e) {
+        // Persists the booking through an authenticated, capacity-safe database RPC.
+        async function confirmBooking(e) {
             e.preventDefault();
-            const student = UJRideCore.getCurrentStudent();
-            if (!student || !student.name) {
-                alert('يرجى تسجيل الدخول أو إنشاء حساب أولاً لإتمام الحجز.');
-                window.location.href = 'login.html';
+            const form = document.getElementById('bookingForm');
+            const submitButton = form.querySelector('button[type="submit"]');
+            const originalButtonHtml = submitButton.innerHTML;
+            const successBox = document.getElementById('bookingSuccessBox');
+            successBox.style.display = 'none';
+
+            if (!window.UJRideSupabase) {
+                alert('تعذر الاتصال بخدمة الحجز. حدّثي الصفحة وحاولي مرة أخرى.');
                 return;
             }
 
-            const routeInfo = getRouteDetails(student);
-            const dateVal = document.getElementById('tripDate').value;
-            const timeVal = document.getElementById('tripTime').value;
-            const [busNum, operator] = document.getElementById('busSelect').value.split('|');
-            const seat = document.getElementById('seatSelect').value;
+            submitButton.disabled = true;
+            submitButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جارٍ حفظ الحجز...';
 
-            const formattedDate = dateVal
-                ? new Date(dateVal + 'T00:00:00').toLocaleDateString('ar-SA', { weekday: 'long', month: 'short', day: 'numeric' })
-                : 'اليوم';
+            try {
+                const { data: authData, error: authError } = await window.UJRideSupabase.auth.getUser();
+                if (authError) throw authError;
+                const authUser = authData && authData.user;
+                if (!authUser) {
+                    alert('انتهت جلسة الدخول. سجّلي الدخول مرة أخرى لإتمام الحجز.');
+                    window.location.href = 'login.html';
+                    return;
+                }
 
-            const bookingRecord = {
-                id: 'BK-' + Date.now(),
-                studentId: student.id,
-                studentName: student.name,
-                tripType: routeInfo.typeLabel,
-                district: routeInfo.pickup,
-                destination: routeInfo.destination,
-                homeAddress: student.homeAddress,
-                lat: student.lat,
-                lng: student.lng,
-                date: formattedDate,
-                rawDate: dateVal,
-                time: timeVal,
-                busNumber: busNum,
-                operator,
-                seat,
-                shortestPath: latestShortestCalc.path,
-                estimatedMinutes: latestShortestCalc.estimatedMinutes,
-                status: 'مؤكدة',
-                createdAt: new Date().toISOString()
-            };
+                const { data: profile, error: profileError } = await window.UJRideSupabase
+                    .from('profiles')
+                    .select('id, login_identifier, full_name, role, approval_status')
+                    .eq('id', authUser.id)
+                    .maybeSingle();
+                if (profileError) throw profileError;
+                if (!profile || profile.role !== 'student' || profile.approval_status !== 'approved') {
+                    throw new Error('الحساب غير معتمد كطالبة، لذلك لا يمكن إتمام الحجز.');
+                }
 
-            const allBookings = JSON.parse(localStorage.getItem(UJRideCore.KEYS.BOOKINGS) || '[]');
-            allBookings.push(bookingRecord);
-            localStorage.setItem(UJRideCore.KEYS.BOOKINGS, JSON.stringify(allBookings));
-            localStorage.setItem(UJRideCore.KEYS.ACTIVE_BOOKING, JSON.stringify(bookingRecord));
+                const { data: studentData, error: studentError } = await window.UJRideSupabase
+                    .from('students')
+                    .select('district, home_address, latitude, longitude')
+                    .eq('profile_id', authUser.id)
+                    .maybeSingle();
+                if (studentError) throw studentError;
+                if (!studentData) throw new Error('ملف الطالبة غير موجود في قاعدة البيانات. حدّثي بيانات الحساب أولًا.');
 
-            const box = document.getElementById('bookingSuccessBox');
-            const text = document.getElementById('bookingSuccessText');
-            text.innerHTML = `<i class="fa-solid fa-circle-check"></i> تم تأكيد حجزكِ (${routeInfo.typeLabel}) على الحافلة <b>${busNum}</b> (${formattedDate} — ${timeVal})، مقعد <b>${seat}</b>.`;
-            box.style.display = 'block';
-            box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                const routeInfo = getRouteDetails({
+                    district: studentData.district,
+                    branch: 'جامعة جدة - فرع الفيصلية'
+                });
+                const dateVal = document.getElementById('tripDate').value;
+                const timeVal = document.getElementById('tripTime').value;
+                const busValue = document.getElementById('busSelect').value;
+                const seat = document.getElementById('seatSelect').value;
+                const [busNum] = busValue.split('|');
+
+                if (!dateVal || !busNum || !seat) throw new Error('تأكدي من اختيار التاريخ والحافلة والمقعد.');
+                const now = new Date();
+                const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                if (dateVal < localToday) {
+                    throw new Error('لا يمكن حجز رحلة بتاريخ سابق.');
+                }
+
+                const { data: bookingResult, error: bookingError } = await window.UJRideSupabase.rpc('create_student_booking', {
+                    p_bus_number: busNum,
+                    p_trip_type: routeInfo.typeLabel,
+                    p_service_date: dateVal,
+                    p_departure_time: timeVal,
+                    p_seat_number: seat,
+                    p_district: routeInfo.pickup,
+                    p_destination: routeInfo.destination,
+                    p_home_address: studentData.home_address || routeInfo.pickup,
+                    p_home_latitude: studentData.latitude,
+                    p_home_longitude: studentData.longitude,
+                    p_shortest_path: latestShortestCalc.path,
+                    p_estimated_minutes: latestShortestCalc.estimatedMinutes
+                });
+                if (bookingError) throw bookingError;
+                if (!bookingResult || !bookingResult.id) {
+                    throw new Error('لم ترجع قاعدة البيانات رقم الحجز. لم يتم عرض التأكيد.');
+                }
+
+                const formattedDate = new Date(dateVal + 'T00:00:00').toLocaleDateString('ar-SA', {
+                    weekday: 'long', month: 'short', day: 'numeric'
+                });
+                document.getElementById('bookingSuccessText').innerHTML =
+                    `<i class="fa-solid fa-circle-check"></i> تم حفظ حجزكِ في قاعدة البيانات بنجاح (${routeInfo.typeLabel}) على الحافلة <b>${busNum}</b> (${formattedDate} — ${timeVal})، مقعد <b>${seat}</b>. رقم الحجز: <b>${bookingResult.id}</b>.`;
+                successBox.style.display = 'block';
+                successBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } catch (error) {
+                console.error('[UJRide] Booking failed:', error);
+                const message = String(error && error.message || 'تعذر حفظ الحجز.');
+                if (message.includes('bookings_unique_active_seat') || message.toLowerCase().includes('duplicate key')) {
+                    alert('هذا المقعد محجوز بالفعل لهذه الرحلة. اختاري مقعدًا آخر.');
+                } else if (message.includes('BUS_CAPACITY_REACHED')) {
+                    alert('اكتمل عدد مقاعد الحافلة لهذه الرحلة. اختاري حافلة أخرى.');
+                } else if (message.includes('SEAT_ALREADY_BOOKED')) {
+                    alert('هذا المقعد محجوز بالفعل. اختاري مقعدًا آخر.');
+                } else {
+                    alert(message);
+                }
+            } finally {
+                submitButton.disabled = false;
+                submitButton.innerHTML = originalButtonHtml;
+            }
         }
 
         // Clears the current user session from localStorage and redirects to the login page

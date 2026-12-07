@@ -227,7 +227,8 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            UJRideCore.clearSession();
+            // Preserve the existing app session when the login page is opened or refreshed.
+            // Explicit logout remains responsible for clearing local and Supabase sessions.
             document.getElementById('userIdInput').value = '';
             document.getElementById('passwordInput').value = '';
             hideMessages();
@@ -286,7 +287,7 @@
                     if (!response.ok) throw new Error(result.error || 'تعذر إنشاء الحساب.');
                     isStaffRegisterMode = false;
                     syncStaffRegisterUI();
-                    showLoginSuccess(result.message || 'تم إرسال طلب التسجيل وبانتظار موافقة فريق المشروع.');
+                    showLoginSuccess(result.message || 'تم إرسال طلب التسجيل وبانتظار الموافقة');
                     return;
                 }
 
@@ -338,16 +339,16 @@
                     const drivers = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVERS) || '[]');
                     const existing = drivers.find(d => String(d.id).trim() === String(driverRecord.id).trim());
                     if (existing?.busNumber) driverRecord.busNumber = existing.busNumber;
-                    localStorage.setItem(UJRideCore.KEYS.CURRENT_DRIVER, JSON.stringify(driverRecord));
-                    localStorage.setItem(UJRideCore.KEYS.CURRENT_USER, JSON.stringify(driverRecord));
+                    sessionStorage.setItem(UJRideCore.KEYS.CURRENT_DRIVER, JSON.stringify(driverRecord));
+                    sessionStorage.setItem(UJRideCore.KEYS.CURRENT_USER, JSON.stringify(driverRecord));
                 } else if (role === 'supervisor') {
                     const { data: supervisor, error: supervisorError } = await window.UJRideSupabase.from('supervisors')
                         .select('zone').eq('profile_id', authUser.id).maybeSingle();
                     if (supervisorError) throw supervisorError;
                     if (!supervisor) throw new Error('ملف المشرف غير مكتمل. تواصلي مع مسؤول النظام.');
                     const supervisorRecord = { id: profile.login_identifier, name: profile.full_name, role: 'supervisor', zone: supervisor.zone || '' };
-                    localStorage.setItem(UJRideCore.KEYS.CURRENT_SUPERVISOR, JSON.stringify(supervisorRecord));
-                    localStorage.setItem(UJRideCore.KEYS.CURRENT_USER, JSON.stringify(supervisorRecord));
+                    sessionStorage.setItem(UJRideCore.KEYS.CURRENT_SUPERVISOR, JSON.stringify(supervisorRecord));
+                    sessionStorage.setItem(UJRideCore.KEYS.CURRENT_USER, JSON.stringify(supervisorRecord));
                 }
 
                 window.location.href = role === 'supervisor' ? 'supervisor-home.html' : (role === 'driver' ? 'driver-home.html' : targetPage);

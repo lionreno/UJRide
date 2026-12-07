@@ -12,6 +12,7 @@
     .home-card{background:#fff;border-radius:15px;padding:22px;box-shadow:0 4px 14px rgba(0,0,0,.04);text-decoration:none;color:var(--primary-dark);display:flex;gap:16px;align-items:center;min-height:105px;transition:.2s}
     .home-card:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(59,19,97,.12)}
     .home-card i{font-size:25px;background:#f3e8ff;border-radius:13px;padding:16px;min-width:26px;text-align:center}
+    .notifications-panel{background:#fff;border-radius:15px;padding:20px;margin-top:22px;box-shadow:0 4px 14px rgba(0,0,0,.04)}.notification-item{padding:12px 0;border-bottom:1px solid #eee;line-height:1.7}.notification-item:last-child{border-bottom:0}.notification-time{font-size:11px;color:var(--text-muted);display:block}
     .home-card strong{display:block;font-size:16px;margin-bottom:5px}.home-card small{color:var(--text-muted);font-size:12.5px}
     @media(max-width:700px){.home-grid{grid-template-columns:1fr}.welcome-panel h1{font-size:22px}}
   </style>
@@ -44,11 +45,22 @@
         <a class="home-card" href="tracking.html"><i class="fa-solid fa-location-dot"></i><span><strong>التتبع المباشر</strong><small>متابعة موقع الحافلة وحالة الرحلة</small></span></a>
         <a class="home-card" href="edit-profile.html"><i class="fa-regular fa-user"></i><span><strong>بياناتي</strong><small>تحديث بيانات التواصل وموقع السكن</small></span></a>
       </div>
+      <section class="notifications-panel" aria-live="polite"><h2 style="margin:0 0 10px;color:var(--primary-dark);font-size:18px"><i class="fa-regular fa-bell"></i> تنبيهاتي</h2><div id="studentNotifications"><p style="color:var(--text-muted);margin:0">جارٍ تحميل التنبيهات...</p></div></section>
     </div>
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase-client.js"></script><script src="js/ujride-core.js"></script>
 <script>
+async function loadStudentNotifications(userId){
+  const box=document.getElementById('studentNotifications');
+  try{
+    const {data,error}=await UJRideSupabase.from('alerts').select('id,message,alert_type,is_read,created_at').eq('recipient_id',userId).order('created_at',{ascending:false}).limit(10);
+    if(error)throw error;
+    if(!data||!data.length){box.innerHTML='<p style="color:var(--text-muted);margin:0">ما عندك تنبيهات جديدة حاليًا.</p>';return;}
+    box.innerHTML=data.map(a=>`<div class="notification-item">${escapeNotificationText(a.message)}<span class="notification-time">${new Date(a.created_at).toLocaleString('ar-SA')}</span></div>`).join('');
+  }catch(err){console.error('[UJRide] notifications load failed:',err);box.textContent='تعذر تحميل التنبيهات حاليًا.';}
+}
+function escapeNotificationText(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function logoutUser(e){e.preventDefault();try{if(window.UJRideSupabase)await UJRideSupabase.auth.signOut();}finally{UJRideCore.clearSession();location.replace('login.html');}}
 window.addEventListener('DOMContentLoaded',async()=>{
   try{
@@ -60,6 +72,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
     document.getElementById('headerUserName').textContent=name;
     document.getElementById('headerUserSub').textContent='الرقم الجامعي: '+profile.login_identifier;
     document.getElementById('welcomeTitle').textContent='أهلًا '+name+'، حياكِ في UjRide';
+    await loadStudentNotifications(user.id);
   }catch(err){console.error('[UJRide] student home authentication failed:',err);location.replace('login.html');}
 });
 </script>

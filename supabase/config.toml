@@ -1,7 +1,0 @@
-# Public registration/login endpoints validate credentials and apply account rules internally.
-# Keep the service-role secret only in Supabase Edge Function secrets.
-[functions.register-account]
-verify_jwt = false
-
-[functions.login-by-id]
-verify_jwt = false

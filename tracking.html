@@ -257,6 +257,8 @@
     <!-- Load fleet and street datasets before core logic -->
     <script src="js/buses-data.js"></script>
     <script src="js/streets-data.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
     <script src="js/ujride-core.js"></script>
     <script>
 // Client-side logic for tracking.html — handles UI state, routing algorithms, and localStorage sync
@@ -264,12 +266,18 @@
         let mapInstance = null;
         let busMarker = null;
         let routePolyline = null;
+        let completedRoutePolyline = null;
+        let remainingRoutePolyline = null;
         let stopMarkers = [];
         let simTimer = null;
         let activeBookingsList = [];
         let selectedBookingIndex = 0;
         let waypointStateByBooking = {};
-        let isSimRunning = true;
+        let isSimRunning = false;
+        let livePositionByBus = {};
+        let gpsPollTimer = null;
+        let gpsFreshnessTimer = null;
+        let gpsRealtimeChannel = null;
 
         // Builds ordered map waypoints from home to campus (or return) using shortest-path routing
         // Generates ordered GPS waypoints (Home -> Intermediate Arteries -> University Campus, or reversed for return trips)
@@ -309,23 +317,85 @@
             return { points, defaultStartIndex, homeLabel, district };
         }
 
-        // Retrieves unique active bookings for the logged-in student to display on the tracking map
-        // Retrieves deduplicated active bookings for the student so each booked bus can be tracked via tabs.
-        function getConfirmedBookings(student) {
-            const combined = UJRideCore.getAllBookings();
-            const unique = [];
-            combined.forEach((b) => {
-                const active = b.status !== 'ملغاة' && b.status !== 'cancelled' && b.status !== 'مكتملة';
-                const matchStudent = !student || !student.id || !b.studentId || String(b.studentId).trim() === student.id;
-                if (!active || !matchStudent) return;
+        // Retrieves only this authenticated student's confirmed bookings from Supabase.
+        async function getConfirmedBookingsFromDatabase() {
+            const { data: authData, error: authError } = await UJRideSupabase.auth.getUser();
+            if (authError) throw authError;
+            const authUser = authData && authData.user;
+            if (!authUser) throw new Error('انتهت جلسة الدخول. سجّلي الدخول مجدداً.');
+            const { data, error } = await UJRideSupabase
+                .from('bookings')
+                .select('id, student_id, bus_number, trip_type, service_date, departure_time, seat_number, district, destination, home_address, home_latitude, home_longitude, estimated_minutes, status')
+                .eq('student_id', authUser.id)
+                .eq('status', 'confirmed')
+                .order('service_date', { ascending: true });
+            if (error) throw error;
+            return (data || []).map((b) => ({
+                id: b.id,
+                studentId: b.student_id,
+                busNumber: b.bus_number,
+                tripType: b.trip_type,
+                time: b.departure_time || '',
+                date: b.service_date || '',
+                seat: b.seat_number || '',
+                district: b.district || '',
+                destination: b.destination || '',
+                homeAddress: b.home_address || '',
+                lat: b.home_latitude,
+                lng: b.home_longitude,
+                estimatedMinutes: b.estimated_minutes,
+                status: 'مؤكدة'
+            }));
+        }
 
-                const isDup = unique.some((u) =>
-                    (u.id && b.id && String(u.id) === String(b.id)) ||
-                    ((u.busNumber || u.bus) === (b.busNumber || b.bus) && u.time === b.time)
-                );
-                if (!isDup) unique.push(b);
-            });
-            return unique;
+        async function refreshSelectedBusPosition() {
+            const booking = activeBookingsList[selectedBookingIndex];
+            if (!booking || !window.UJRideSupabase) return;
+            const busNum = booking.busNumber || booking.bus;
+            try {
+                const { data, error } = await UJRideSupabase
+                    .from('bus_positions')
+                    .select('bus_number, latitude, longitude, heading, speed_kmh, recorded_at, is_live')
+                    .eq('bus_number', busNum)
+                    .eq('is_live', true)
+                    .maybeSingle();
+                if (error) throw error;
+                const recordedAt = data ? new Date(data.recorded_at).getTime() : NaN;
+                const ageMs = Date.now() - recordedAt;
+                const hasValidPosition = !!data && data.is_live === true && Number.isFinite(recordedAt) && ageMs >= 0
+                    && Number.isFinite(Number(data.latitude)) && Number.isFinite(Number(data.longitude));
+                livePositionByBus[busNum] = hasValidPosition ? data : null;
+                updateActiveBusUI();
+                if (hasValidPosition && mapInstance && busMarker) mapInstance.panTo([Number(data.latitude), Number(data.longitude)], { animate: true });
+            } catch (error) {
+                console.error('STUDENT GPS READ ERROR:', error);
+                const el = document.getElementById('currentBusLocationText');
+                if (el) el.textContent = 'تعذر جلب موقع GPS من قاعدة البيانات';
+            }
+        }
+
+        function startGpsPolling() {
+            if (gpsPollTimer) { clearInterval(gpsPollTimer); gpsPollTimer = null; }
+            refreshSelectedBusPosition();
+            if (gpsRealtimeChannel) UJRideSupabase.removeChannel(gpsRealtimeChannel);
+            const booking = activeBookingsList[selectedBookingIndex];
+            const busNum = booking && (booking.busNumber || booking.bus);
+            if (!busNum || !window.UJRideSupabase) return;
+            gpsRealtimeChannel = UJRideSupabase.channel(`student-bus-position-${String(busNum)}`)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'bus_positions', filter: `bus_number=eq.${String(busNum)}` }, (payload) => {
+                    const row = payload.new;
+                    if (!row || row.is_live !== true) {
+                        livePositionByBus[String(busNum)] = null;
+                        updateActiveBusUI();
+                        return;
+                    }
+                    if (!Number.isFinite(Number(row.latitude)) || !Number.isFinite(Number(row.longitude))) return;
+                    livePositionByBus[String(busNum)] = row;
+                    updateActiveBusUI();
+                    if (mapInstance && busMarker) mapInstance.panTo([Number(row.latitude), Number(row.longitude)], { animate: true });
+                }).subscribe((status) => {
+                    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('STUDENT GPS REALTIME STATUS:', status);
+                });
         }
 
         // Generates a unique tracking key for each booking tab
@@ -334,43 +404,75 @@
             return String(booking.id || `${booking.busNumber || booking.bus || 'BUS'}_${booking.time || idx}`);
         }
 
-        // Updates live bus coordinates, ETA, distance remaining, progress bar, and stop checklist
-        // Updates live telemetry cards (current location, Haversine distance remaining, ETA, progress bar, and stop checklist)
-        // prioritizing real driver GPS coordinates from LIVE_FLEET when available.
+        // Projects a GPS point onto the ordered route and returns route progress and remaining road-path distance.
+        function getRouteProgress(points, gpsCoords) {
+            if (!Array.isArray(points) || points.length < 2 || !gpsCoords) return null;
+            const route = points.map(p => p.coords);
+            const toXY = (coord, refLat) => {
+                const scale = Math.cos(refLat * Math.PI / 180);
+                return [coord[1] * 111.32 * scale, coord[0] * 110.574];
+            };
+            const segmentLengths = [];
+            let totalKm = 0;
+            for (let i = 0; i < route.length - 1; i++) {
+                const len = UJRideCore.haversineKm(route[i], route[i + 1]);
+                segmentLengths.push(len);
+                totalKm += len;
+            }
+            let best = null;
+            let traversedBefore = 0;
+            for (let i = 0; i < route.length - 1; i++) {
+                const refLat = (route[i][0] + route[i + 1][0] + gpsCoords[0]) / 3;
+                const a = toXY(route[i], refLat);
+                const b = toXY(route[i + 1], refLat);
+                const q = toXY(gpsCoords, refLat);
+                const dx = b[0] - a[0], dy = b[1] - a[1];
+                const denom = dx * dx + dy * dy;
+                const t = denom ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / denom)) : 0;
+                const projected = [route[i][0] + (route[i + 1][0] - route[i][0]) * t,
+                    route[i][1] + (route[i + 1][1] - route[i][1]) * t];
+                const offRouteKm = UJRideCore.haversineKm(gpsCoords, projected);
+                const alongKm = traversedBefore + segmentLengths[i] * t;
+                if (!best || offRouteKm < best.offRouteKm) best = { segmentIndex: i, fraction: t, projected, offRouteKm, alongKm };
+                traversedBefore += segmentLengths[i];
+            }
+            if (!best || !totalKm) return null;
+            const remainingKm = Math.max(0, totalKm - best.alongKm);
+            const traveledCoords = route.slice(0, best.segmentIndex + 1).concat([best.projected]);
+            const remainingCoords = [best.projected].concat(route.slice(best.segmentIndex + 1));
+            return { ...best, totalKm, remainingKm, progressPct: Math.max(0, Math.min(100, Math.round(best.alongKm / totalKm * 100))), traveledCoords, remainingCoords };
+        }
+
+        // Updates the live bus marker, route-progress styling, remaining road distance/ETA, and stop checklist.
         function updateActiveBusUI() {
             const booking = activeBookingsList[selectedBookingIndex];
             if (!booking) return;
-
             const key = getCurrentBookingKey(booking, selectedBookingIndex);
             const state = waypointStateByBooking[key];
             if (!state || !state.points.length) return;
 
             const busNum = booking.busNumber || booking.bus || 'BUS-201';
             const busMeta = UJRideCore.FLEET_POOL.find((b) => b.busNumber === busNum);
-            const livePositions = JSON.parse(localStorage.getItem(UJRideCore.KEYS.LIVE_FLEET) || '{}');
-            const liveDriverPos = livePositions[busNum];
+            const liveDriverPos = livePositionByBus[busNum];
+            const hasGpsRecord = !!liveDriverPos;
+            const gpsAgeMs = hasGpsRecord ? Date.now() - new Date(liveDriverPos.recorded_at).getTime() : Infinity;
+            const hasFreshGps = hasGpsRecord && Number.isFinite(gpsAgeMs) && gpsAgeMs >= 0 && gpsAgeMs <= 60000;
+            const activeCoords = hasGpsRecord ? [Number(liveDriverPos.latitude), Number(liveDriverPos.longitude)] : null;
+            const activeLocationName = hasFreshGps ? 'موقع GPS فعلي مباشر' : (hasGpsRecord ? 'آخر موقع GPS معروف (التحديث متوقف)' : 'لا توجد إحداثيات GPS مسجلة حتى الآن');
+            const progress = hasFreshGps ? getRouteProgress(state.points, activeCoords) : null;
+            const routeDistanceKm = progress ? progress.remainingKm : null;
+            const etaMinutes = progress ? Math.max(1, Math.round((routeDistanceKm / 35) * 60)) : null;
+            const etaCalc = progress ? `${etaMinutes} دقيقة (${routeDistanceKm.toFixed(1)} كم)` : (hasFreshGps ? 'تعذر مطابقة الموقع مع المسار' : (hasGpsRecord ? 'غير متاح - آخر موقع محفوظ' : 'بانتظار GPS'));
 
-            const wp = state.points[state.currentIndex];
-            const activeCoords = (liveDriverPos && liveDriverPos.lat && liveDriverPos.lng)
-                ? [Number(liveDriverPos.lat), Number(liveDriverPos.lng)]
-                : wp.coords;
-            const activeLocationName = (liveDriverPos && liveDriverPos.stage)
-                ? `${liveDriverPos.stage} (تحديث السائق المباشر)`
-                : wp.name;
+            if (progress && progress.offRouteKm <= 1.5) {
+                state.currentIndex = Math.min(state.points.length - 1, progress.segmentIndex + (progress.fraction > 0.92 ? 1 : 0));
+            }
 
-            const targetCoords = state.points[state.points.length - 1].coords;
-            const distKm = UJRideCore.haversineKm(activeCoords, targetCoords).toFixed(1);
-            const etaCalc = state.currentIndex === state.points.length - 1
-                ? 'وصلت الحافلة'
-                : `${UJRideCore.calculateEtaMinutes(activeCoords, targetCoords)} دقيقة (${distKm} كم)`;
-
-            const pct = Math.round(((state.currentIndex + 1) / state.points.length) * 100);
             const operator = booking.operator || (busMeta && busMeta.operator) || 'شركة مسارات الخير للنقل';
             const seat = booking.seat || 'B-04';
             const timeStr = booking.time || (busMeta && busMeta.departureTime) || '07:00 ص';
             const dateStr = booking.date || 'اليوم';
             const isReturn = (booking.tripType === 'عودة إلى الحي' || String(timeStr).includes('عودة'));
-
             const routeTitle = isReturn
                 ? `${UJRideCore.UNIVERSITY_NODE.name} ← ${state.homeLabel}`
                 : `${state.homeLabel} ← ${UJRideCore.UNIVERSITY_NODE.name}`;
@@ -382,12 +484,29 @@
             document.getElementById('registeredHomeText').textContent = state.homeLabel;
             document.getElementById('currentBusLocationText').textContent = activeLocationName;
             document.getElementById('busEtaValue').textContent = etaCalc;
-            document.getElementById('routeProgressFill').style.width = `${pct}%`;
-            document.getElementById('routeProgressPct').textContent = `${pct}%`;
+            const gpsPill = document.querySelector('.live-pill');
+            if (gpsPill) gpsPill.innerHTML = hasFreshGps
+                ? '<span class="pulse-dot"></span> GPS مباشر'
+                : (hasGpsRecord ? '<span class="pulse-dot" style="background:#d97706;box-shadow:none;"></span> آخر موقع محفوظ - غير مباشر' : '<span class="pulse-dot" style="background:#9ca3af;box-shadow:none;"></span> بانتظار GPS');
+            const pct = progress && progress.offRouteKm <= 1.5 ? progress.progressPct : null;
+            document.getElementById('routeProgressFill').style.width = `${pct ?? 0}%`;
+            document.getElementById('routeProgressPct').textContent = pct === null ? '—' : `${pct}%`;
 
+            if (mapInstance && routePolyline && completedRoutePolyline && remainingRoutePolyline) {
+                if (progress && progress.offRouteKm <= 1.5) {
+                    completedRoutePolyline.setLatLngs(progress.traveledCoords);
+                    remainingRoutePolyline.setLatLngs(progress.remainingCoords);
+                } else {
+                    completedRoutePolyline.setLatLngs([]);
+                    remainingRoutePolyline.setLatLngs(state.points.map(p => p.coords));
+                }
+            }
             if (busMarker && mapInstance) {
-                busMarker.setLatLng(activeCoords);
-                busMarker.bindPopup(`<b>حافلة ${busNum} (${timeStr}):</b><br>${activeLocationName}`);
+                if (hasGpsRecord) {
+                    if (!mapInstance.hasLayer(busMarker)) busMarker.addTo(mapInstance);
+                    busMarker.setLatLng(activeCoords);
+                    busMarker.bindPopup(`<b>حافلة ${busNum}:</b><br>${activeLocationName}`);
+                } else if (mapInstance.hasLayer(busMarker)) { mapInstance.removeLayer(busMarker); }
             }
 
             const stopsContainer = document.getElementById('stopsChecklist');
@@ -395,13 +514,8 @@
                 stopsContainer.innerHTML = state.points.map((st, idx) => {
                     let cls = 'stop-row';
                     let icon = '<i class="fa-regular fa-circle"></i>';
-                    if (idx < state.currentIndex) {
-                        cls += ' passed';
-                        icon = '<i class="fa-solid fa-circle-check"></i>';
-                    } else if (idx === state.currentIndex) {
-                        cls += ' current';
-                        icon = '<i class="fa-solid fa-bus"></i>';
-                    }
+                    if (idx < state.currentIndex) { cls += ' passed'; icon = '<i class="fa-solid fa-circle-check"></i>'; }
+                    else if (idx === state.currentIndex) { cls += ' current'; icon = '<i class="fa-solid fa-bus"></i>'; }
                     return `<div class="${cls}">${icon} <span>${st.name}</span></div>`;
                 }).join('');
             }
@@ -447,15 +561,19 @@
                     iconAnchor: [19, 19]
                 });
 
-                busMarker = L.marker(currentCoords, { icon: busIcon, zIndexOffset: 1000 }).addTo(mapInstance);
+                busMarker = L.marker(currentCoords, { icon: busIcon, zIndexOffset: 1000 });
             }
 
             if (routePolyline) mapInstance.removeLayer(routePolyline);
+            if (completedRoutePolyline) mapInstance.removeLayer(completedRoutePolyline);
+            if (remainingRoutePolyline) mapInstance.removeLayer(remainingRoutePolyline);
             stopMarkers.forEach((m) => mapInstance.removeLayer(m));
             stopMarkers = [];
 
             const lineColor = selectedBookingIndex % 2 === 0 ? '#581c87' : '#7e22ce';
-            routePolyline = L.polyline(latLngs, { color: lineColor, weight: 5, dashArray: '8, 6' }).addTo(mapInstance);
+            routePolyline = L.polyline(latLngs, { color: '#cbd5e1', weight: 7, opacity: 0.75 }).addTo(mapInstance);
+            completedRoutePolyline = L.polyline([], { color: '#94a3b8', weight: 7, opacity: 0.95 }).addTo(mapInstance);
+            remainingRoutePolyline = L.polyline(latLngs, { color: lineColor, weight: 7, opacity: 0.98 }).addTo(mapInstance);
 
             stopMarkers = state.points.map((wp, idx) => {
                 const isHome = wp.name.includes('منزل الطالبة');
@@ -484,61 +602,34 @@
                 btn.classList.toggle('active', i === index);
             });
             drawMapForSelectedBooking();
+            startGpsPolling();
         }
 
         // Manually advances the simulated bus marker to the next waypoint
         // Advances the simulated bus position by one waypoint along the route and refreshes UI/map markers.
         function stepSelectedBusForward() {
-            const booking = activeBookingsList[selectedBookingIndex];
-            if (!booking) return;
-            const key = getCurrentBookingKey(booking, selectedBookingIndex);
-            const state = waypointStateByBooking[key];
-            if (!state) return;
-
-            state.currentIndex = (state.currentIndex + 1) % state.points.length;
-            updateActiveBusUI();
+            const el = document.getElementById('currentBusLocationText');
+            if (el) el.textContent = 'لا يمكن تحريك الحافلة يدويًا؛ يتم عرض موقع GPS الحقيقي فقط.';
         }
 
         // Pauses or resumes automatic live position updates on the tracking map
         // Starts or pauses the automatic real-time bus movement simulation interval.
         function toggleSimulation() {
-            const btn = document.getElementById('toggleSimBtn');
-            isSimRunning = !isSimRunning;
-            if (isSimRunning) {
-                btn.innerHTML = '<i class="fa-solid fa-pause"></i> إيقاف التحديث التلقائي';
-                startSimLoop();
-            } else {
-                btn.innerHTML = '<i class="fa-solid fa-play"></i> استئناف التحديث التلقائي';
-                if (simTimer) clearInterval(simTimer);
-            }
-        }
-
-        // Starts the periodic interval timer to simulate real-time bus movement
-        // Runs a 3.5-second interval timer that advances simulated buses and polls live driver GPS updates.
-        function startSimLoop() {
-            if (simTimer) clearInterval(simTimer);
-            simTimer = setInterval(() => {
-                if (!isSimRunning || !activeBookingsList.length) return;
-                activeBookingsList.forEach((b, idx) => {
-                    const key = getCurrentBookingKey(b, idx);
-                    const st = waypointStateByBooking[key];
-                    if (st && st.points.length) {
-                        st.currentIndex = (st.currentIndex + 1) % st.points.length;
-                    }
-                });
-                updateActiveBusUI();
-            }, 3500);
+            const el = document.getElementById('currentBusLocationText');
+            if (el) el.textContent = 'التتبع يعتمد على GPS الحقيقي الذي يرسله السائق فقط.';
         }
 
         // Initializes the live tracking page layout, booking tabs, map, and simulation loop
         // Main entry point for tracking.html: builds booking tabs, initializes waypoint states, and renders map & telemetry.
-        function renderTrackingPage() {
+        async function renderTrackingPage() {
             const student = UJRideCore.getCurrentStudent();
             document.getElementById('headerUserName').textContent = (student && student.name) ? student.name : 'زائرة';
             document.getElementById('headerUserSub').textContent = (student && student.id) ? `الرقم الجامعي: ${student.id}` : '';
 
-            activeBookingsList = getConfirmedBookings(student);
             const container = document.getElementById('trackingContent');
+            try { activeBookingsList = await getConfirmedBookingsFromDatabase(); }
+            catch (error) { console.error('BOOKINGS LOAD ERROR:', error); container.innerHTML = `<div class="no-booking-card"><h3>تعذر تحميل حجوزاتك من قاعدة البيانات</h3><p>${String(error.message || error)}</p></div>`; return; }
+
 
             if (!activeBookingsList.length) {
                 container.innerHTML = `
@@ -589,7 +680,7 @@
                             <span id="activeRouteHeader" style="font-weight:800; color:var(--primary-dark); font-size:15px;">
                                 <i class="fa-solid fa-house-user"></i> جاري التحميل...
                             </span>
-                            <span class="live-pill"><span class="pulse-dot"></span> تتبع مباشر</span>
+                            <span class="live-pill"><span class="pulse-dot"></span> حالة GPS</span>
                         </div>
 
                         <div id="busTrackingMap"></div>
@@ -605,12 +696,7 @@
                         </div>
 
                         <div class="controls-row">
-                            <button type="button" class="ctrl-btn primary" onclick="stepSelectedBusForward()">
-                                <i class="fa-solid fa-forward-step"></i> تحديث موقع الحافلة للنقطة التالية
-                            </button>
-                            <button type="button" id="toggleSimBtn" class="ctrl-btn" onclick="toggleSimulation()">
-                                <i class="fa-solid fa-pause"></i> إيقاف التحديث التلقائي
-                            </button>
+                            <span id="gpsTrackingNotice" class="ctrl-btn" style="cursor:default;">يتم تحديث الموقع من GPS السائق كل 5 ثوانٍ</span>
                         </div>
                     </div>
 
@@ -660,7 +746,9 @@
             `;
 
             drawMapForSelectedBooking();
-            startSimLoop();
+            startGpsPolling();
+            if (gpsFreshnessTimer) clearInterval(gpsFreshnessTimer);
+            gpsFreshnessTimer = setInterval(updateActiveBusUI, 5000);
         }
 
         // Clears the current user session from localStorage and redirects to the login page
@@ -672,6 +760,11 @@
         }
 
         window.addEventListener('DOMContentLoaded', renderTrackingPage);
+        window.addEventListener('pagehide', () => {
+            if (gpsPollTimer) clearInterval(gpsPollTimer);
+            if (gpsFreshnessTimer) clearInterval(gpsFreshnessTimer);
+            if (gpsRealtimeChannel && window.UJRideSupabase) UJRideSupabase.removeChannel(gpsRealtimeChannel);
+        });
     </script>
 </body>
 </html>

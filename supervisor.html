@@ -105,6 +105,7 @@
         }
         .bus-map-pin.marwa { background: #581c87; }
         .bus-map-pin.safa { background: #1e40af; }
+        .bus-map-pin.scheduled { background: #64748b; border-style: dashed; opacity: .92; }
         .uni-map-pin {
             background: #166534;
             color: #fff;
@@ -219,7 +220,7 @@
 <script>
 (function(){
   try {
-    const user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+    const user = JSON.parse(sessionStorage.getItem('currentUser') || 'null');
     if (!user || user.role !== 'supervisor') window.location.replace('login.html');
   } catch (_) { window.location.replace('login.html'); }
 })();
@@ -279,6 +280,14 @@
                         <div class="sup-kpi-title">متوسط إشغال الحافلات</div>
                         <div id="supAvgOccupancy" class="sup-kpi-val">0%</div>
                     </div>
+                    <div class="sup-kpi-card">
+                        <div class="sup-kpi-title">الطالبات الصاعدات</div>
+                        <div id="supBoardedCount" class="sup-kpi-val">0</div>
+                    </div>
+                    <div class="sup-kpi-card">
+                        <div class="sup-kpi-title">بانتظار الصعود / غياب</div>
+                        <div id="supPendingCount" class="sup-kpi-val">0</div>
+                    </div>
                 </div>
 
                 <div class="card" style="margin-bottom: 22px;">
@@ -305,7 +314,7 @@
                     </div>
                 </div>
 
-                <div class="fleet-map-card">
+                <div class="fleet-map-card" id="supervisorFleetMapCard">
                     <div class="fleet-map-header">
                         <div>
                             <h3 style="margin:0 0 4px 0; color:var(--primary-dark); font-size:18px;">
@@ -358,6 +367,21 @@
                         </div>
                     </div>
                 </div>
+
+                <div class="card" id="supervisorBookingsCard" style="margin-top:22px;">
+                    <h3 style="margin:0 0 8px 0; color:var(--primary-dark); font-size:18px;">
+                        <i class="fa-solid fa-clipboard-check"></i> حجوزات الطالبات وحالة الصعود
+                    </h3>
+                    <p style="margin:0 0 14px 0; font-size:13px; color:var(--text-muted); font-weight:600;">
+                        بيانات مباشرة من حجوزات Supabase وسجلات الصعود التي يحدّثها السائق.
+                    </p>
+                    <div style="overflow-x:auto;">
+                        <table class="fleet-table">
+                            <thead><tr><th>الطالبة</th><th>الحافلة</th><th>التاريخ والوقت</th><th>المقعد</th><th>حالة الحجز</th><th>حالة الصعود</th></tr></thead>
+                            <tbody id="supervisorBookingsBody"><tr><td colspan="6" style="text-align:center;padding:20px;">جارٍ تحميل الحجوزات...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </main>
     </div>
@@ -375,6 +399,13 @@
 
         let supervisorDriverRows = [];
         let supervisorAssignments = {};
+        let supabaseLivePositions = {};
+        // Buses explicitly marked is_live=false have ended their live shift and must stay off the live map.
+        let supervisorEndedBuses = new Set();
+        let supervisorGpsPollTimer = null;
+        let supervisorBookings = [];
+        let supervisorDbAlerts = [];
+        let supervisorBookingRefreshBusy = false;
 
         async function renderDriversAssignmentTable() {
             const tbody = document.getElementById('driversAssignmentBody');
@@ -392,6 +423,8 @@
                 const { data: assigned, error: assignError } = await UJRideSupabase.rpc('get_supervisor_bus_assignments');
                 if (assignError) throw assignError;
                 supervisorAssignments = Object.fromEntries((assigned || []).map(a => [String(a.driver_login_identifier), a.bus_number]));
+                // Refresh the fleet popup after the real approved-driver assignments arrive from Supabase.
+                renderSupervisorDashboard();
                 const busOptionsHtml = [`<option value="">— اختر حافلة —</option>`]
                     .concat((UJRideCore.FLEET_POOL || []).map(b => {
                         const area = b.districtShort || (b.district && b.district.includes('المروة') ? 'حي المروة' : 'حي الصفا');
@@ -473,17 +506,24 @@
         // Combines static FLEET_POOL metadata, live driver GPS telemetry (LIVE_FLEET), assigned drivers,
         // and Dijkstra ETA calculations into a unified fleet state array.
         function getMergedFleetState() {
-            const livePositions = JSON.parse(localStorage.getItem(UJRideCore.KEYS.LIVE_FLEET) || '{}');
-            const drivers = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVERS) || '[]');
+            const livePositions = supabaseLivePositions;
 
             return UJRideCore.FLEET_POOL.map((item) => {
                 const isMarwa = item.district.includes('المروة');
                 const shortest = UJRideCore.computeShortestPath(item.district);
-                const live = livePositions[item.busNumber];
-                const assignedDriver = drivers.find((d) => d.busNumber === item.busNumber);
+                const candidate = livePositions[item.busNumber];
+                const candidateAge = candidate ? Date.now() - new Date(candidate.recorded_at).getTime() : Infinity;
+                const live = candidate && Number.isFinite(candidateAge) && candidateAge >= 0 ? candidate : null;
+                const hasEndedShift = supervisorEndedBuses.has(String(item.busNumber));
+                const hasActiveShift = !!live && !hasEndedShift;
+                const liveIsFresh = !!live && candidateAge <= 60000;
+                // Use only the active Supabase assignment and the approved driver profile.
+                // Never present local/demo fleet data as the real assigned driver.
+                const assignedDriver = supervisorDriverRows.find((d) => String(supervisorAssignments[String(d.id)] || '') === String(item.busNumber));
+                const actualDriverName = assignedDriver?.name || 'غير مسند';
                 const routeLabel = `${isMarwa ? 'حي المروة' : 'حي الصفا'} ← الفيصلية (${shortest.estimatedMinutes} د)`;
 
-                if (live && live.lat && live.lng) {
+                if (live && Number.isFinite(Number(live.latitude)) && Number.isFinite(Number(live.longitude))) {
                     return {
                         bus: item.busNumber,
                         districtKey: isMarwa ? 'marwa' : 'safa',
@@ -491,13 +531,14 @@
                         time: item.departureTime,
                         capacity: item.capacity,
                         baseBooked: item.baseBooked,
-                        coords: [Number(live.lat), Number(live.lng)],
-                        currentStage: live.stage || 'في المسار',
-                        status: live.status || 'في المسار',
-                        driverName: (assignedDriver && assignedDriver.name) || live.driverName || item.driverDefault,
-                        source: live.source || 'مباشر من السائق',
-                        updatedTimeLabel: live.updatedTimeLabel || 'الآن',
-                        isLiveSynced: true
+                        coords: [Number(live.latitude), Number(live.longitude)],
+                        currentStage: liveIsFresh ? 'GPS فعلي مباشر' : 'آخر موقع GPS معروف - التحديث متوقف',
+                        status: liveIsFresh ? 'يتم بث الموقع' : 'الموقع قديم - لا يوجد بث حديث',
+                        driverName: actualDriverName,
+                        source: liveIsFresh ? 'Supabase GPS مباشر' : 'آخر إحداثيات GPS محفوظة',
+                        updatedTimeLabel: new Date(live.recorded_at).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                        isLiveSynced: liveIsFresh,
+                        hasActiveShift: true
                     };
                 }
                 return {
@@ -507,15 +548,44 @@
                     time: item.departureTime,
                     capacity: item.capacity,
                     baseBooked: item.baseBooked,
+                    // For buses with no GPS record yet, show only the configured district/start-area point,
+                    // explicitly labelled as scheduled (not a live vehicle location).
                     coords: item.coords,
-                    currentStage: `نقطة تجمع ${item.district}`,
-                    status: 'جاهزة للانطلاق',
-                    driverName: (assignedDriver && assignedDriver.name) || item.driverDefault,
-                    source: 'مسار مجدول',
-                    updatedTimeLabel: 'تلقائي',
-                    isLiveSynced: false
+                    currentStage: hasEndedShift ? 'انتهت الرحلة - الموقع المباشر متوقف' : 'موقع انطلاق مجدول - ليس موقع GPS',
+                    status: hasEndedShift ? 'انتهت الرحلة' : 'لم تبدأ مشاركة الموقع',
+                    driverName: actualDriverName,
+                    source: hasEndedShift ? 'محفوظ في السجل فقط' : 'نقطة انطلاق تقريبية حسب المسار',
+                    updatedTimeLabel: hasEndedShift ? '—' : 'مجدول',
+                    isLiveSynced: false,
+                    hasActiveShift: false,
+                    isEnded: hasEndedShift,
+                    isScheduled: !hasEndedShift
                 };
             });
+        }
+
+        async function refreshSupervisorGpsPositions() {
+            if (!window.UJRideSupabase) return;
+            try {
+                const { data, error } = await UJRideSupabase
+                    .from('bus_positions')
+                    .select('bus_number, latitude, longitude, heading, speed_kmh, recorded_at, is_live');
+                if (error) throw error;
+                const now = Date.now();
+                const validRows = (data || []).filter(row => {
+                    const recordedAt = new Date(row.recorded_at).getTime();
+                    return Number.isFinite(recordedAt) && recordedAt <= now
+                        && Number.isFinite(Number(row.latitude)) && Number.isFinite(Number(row.longitude));
+                });
+                // Keep explicit ended-state separate from missing GPS: missing means scheduled; false means ended.
+                supervisorEndedBuses = new Set(validRows.filter(row => row.is_live === false).map(row => String(row.bus_number)));
+                supabaseLivePositions = Object.fromEntries(validRows
+                    .filter(row => row.is_live === true)
+                    .map(row => [String(row.bus_number), row]));
+                updateFleetMarkers(false);
+            } catch (error) {
+                console.error('SUPERVISOR GPS READ ERROR:', error);
+            }
         }
 
         // Initializes the supervisor's Leaflet command map displaying the university hub and color-coded district corridors.
@@ -569,7 +639,13 @@
             const boundsPoints = [UJRideCore.UNIVERSITY_NODE.coords];
 
             fleet.forEach((b) => {
-                const iconHtml = `<div class="bus-map-pin ${b.districtKey}"><i class="fa-solid fa-bus"></i> ${b.bus}</div>`;
+                if (b.isEnded) {
+                    if (busMarkers[b.bus] && fleetMap.hasLayer(busMarkers[b.bus])) fleetMap.removeLayer(busMarkers[b.bus]);
+                    return;
+                }
+                const markerClass = b.isScheduled ? 'bus-map-pin scheduled' : `bus-map-pin ${b.districtKey}`;
+                const markerIcon = b.isScheduled ? 'fa-location-dot' : 'fa-bus';
+                const iconHtml = `<div class="${markerClass}"><i class="fa-solid ${markerIcon}"></i> ${b.bus}${b.isScheduled ? ' • مجدول' : ''}</div>`;
                 const busIcon = L.divIcon({
                     className: '',
                     html: iconHtml,
@@ -622,16 +698,66 @@
             }
         }
 
-        // Aggregates confirmed student booking counts grouped by bus number.
+        // Loads the supervisor-visible manifest through a role-checked RPC that may expose university IDs to supervisors only.
+        async function loadSupervisorBookings() {
+            if (!window.UJRideSupabase || supervisorBookingRefreshBusy) return;
+            supervisorBookingRefreshBusy = true;
+            try {
+                const { data, error } = await UJRideSupabase.rpc('get_supervisor_booking_manifest');
+                if (error) throw error;
+                supervisorBookings = (data || []).map(row => {
+                    const dbStatus = String(row.boarding_status || 'waiting').toLowerCase();
+                    return {
+                        ...row,
+                        student_name: row.student_name || 'اسم الطالبة غير متاح',
+                        student_identifier: row.student_identifier || '—',
+                        status: row.booking_status || 'confirmed',
+                        boarding_status: dbStatus === 'boarded' ? 'صعدت الحافلة' : dbStatus === 'no_show' ? 'لم تحضر' : 'بانتظار الصعود'
+                    };
+                });
+                const { data: alertRows, error: alertError } = await UJRideSupabase.from('alerts').select('id,message,alert_type,created_at,is_read').order('created_at', { ascending: false }).limit(10);
+                if (alertError) throw alertError;
+                supervisorDbAlerts = alertRows || [];
+                renderSupervisorBookings();
+                renderSupervisorDashboard();
+            } catch (error) {
+                console.error('SUPERVISOR BOOKINGS LOAD ERROR:', error);
+                const tbody = document.getElementById('supervisorBookingsBody');
+                if (tbody) tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:20px;color:#b91c1c;">تعذر تحميل الحجوزات من قاعدة البيانات: ${escapeAssignmentHtml(error.message || 'خطأ غير معروف')}</td></tr>`;
+            } finally {
+                supervisorBookingRefreshBusy = false;
+            }
+        }
+
+        function renderSupervisorBookings() {
+            const tbody = document.getElementById('supervisorBookingsBody');
+            if (!tbody) return;
+            if (!supervisorBookings.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;">لا توجد حجوزات مؤكدة متاحة لهذا الحساب حالياً.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = supervisorBookings.map(row => {
+                const dateLabel = row.service_date ? new Date(row.service_date + 'T00:00:00').toLocaleDateString('ar-SA') : '—';
+                const bookingLabel = row.status === 'confirmed' ? 'مؤكد' : row.status;
+                return `<tr>
+                    <td><strong>${escapeAssignmentHtml(row.student_name)}</strong><div style="font-size:11px;color:var(--text-muted);">الرقم الجامعي: ${escapeAssignmentHtml(row.student_identifier)}</div></td>
+                    <td>${escapeAssignmentHtml(row.bus_number)}</td>
+                    <td>${escapeAssignmentHtml(dateLabel)} • ${escapeAssignmentHtml(row.departure_time || '')}</td>
+                    <td>${escapeAssignmentHtml(row.seat_number || '—')}</td>
+                    <td>${escapeAssignmentHtml(bookingLabel)}</td>
+                    <td>${escapeAssignmentHtml(row.boarding_status)}</td>
+                </tr>`;
+            }).join('');
+        }
+
         function countRealBookingsByBus() {
-            const all = UJRideCore.getAllBookings();
             const counts = {};
             let totalReal = 0;
-            all.forEach((b) => {
-                if (b.status === 'ملغاة' || b.status === 'cancelled') return;
+            supervisorBookings.forEach(row => {
+                if (row.status !== 'confirmed') return;
                 totalReal += 1;
-                const busNum = b.busNumber || b.bus || (UJRideCore.FLEET_POOL[0] && UJRideCore.FLEET_POOL[0].busNumber) || 'BUS-201';
-                counts[busNum] = (counts[busNum] || 0) + 1;
+                const busNum = row.bus_number;
+                if (busNum) counts[busNum] = (counts[busNum] || 0) + 1;
             });
             return { counts, totalReal };
         }
@@ -641,7 +767,7 @@
         function renderSupervisorDashboard() {
             const { counts, totalReal } = countRealBookingsByBus();
             const students = UJRideCore.getAllStudents();
-            const driverAlerts = JSON.parse(localStorage.getItem(UJRideCore.KEYS.DRIVER_ALERTS) || '[]');
+            const driverAlerts = supervisorDbAlerts;
             const fleet = getMergedFleetState();
 
             const activeFleetEl = document.getElementById('supActiveFleetCount');
@@ -682,12 +808,19 @@
                 `;
             }).join('');
 
-            document.getElementById('supTotalBookings').textContent = totalBookedAll;
+            document.getElementById('supTotalBookings').textContent = totalReal;
             document.getElementById('supAvgOccupancy').textContent = totalCapAll > 0
                 ? `${Math.round((totalBookedAll / totalCapAll) * 100)}%`
                 : '0%';
+            const boardedTotal = supervisorBookings.filter(row => row.status === 'confirmed' && String(row.boarding_status || '').includes('صعدت')).length;
+            const pendingTotal = Math.max(0, totalReal - boardedTotal);
+            const boardedEl = document.getElementById('supBoardedCount');
+            const pendingEl = document.getElementById('supPendingCount');
+            if (boardedEl) boardedEl.textContent = boardedTotal;
+            if (pendingEl) pendingEl.textContent = pendingTotal;
 
-            const clusters = UJRideCore.clusterStudentsSpatialTemporal(students, UJRideCore.getAllBookings());
+            const clusterBookings = supervisorBookings.map(b => ({ id: b.id, studentId: b.student_id, busNumber: b.bus_number, time: b.departure_time, status: b.status, district: '' }));
+            const clusters = UJRideCore.clusterStudentsSpatialTemporal(students, clusterBookings);
             const clusterBox = document.getElementById('spatialClustersContainer');
             if (!clusters.length) {
                 clusterBox.innerHTML = `<div class="cluster-card">لا توجد مجموعات طالبات مسجلة حالياً.</div>`;
@@ -701,16 +834,32 @@
             }
 
             const alertsContainer = document.getElementById('supervisorAlertsList');
-            const dynamicAlertHtml = driverAlerts.slice(0, 3).map((a) =>
-                `<div class="alert-box"><b>[${a.time}]</b> ${a.text}</div>`
+            const dynamicAlertHtml = driverAlerts.slice(0, 5).map((a) =>
+                `<div class="alert-box"><b>[${escapeAssignmentHtml(a.created_at ? new Date(a.created_at).toLocaleTimeString('ar-SA', {hour:'2-digit',minute:'2-digit'}) : '')}]</b> ${escapeAssignmentHtml(a.message || '')}</div>`
             ).join('');
 
             alertsContainer.innerHTML = dynamicAlertHtml + `
-                <div class="alert-box">يوجد <b>${totalReal}</b> حجز نشط مسجل في كشوف الصعود الحالية.</div>
-                <div class="alert-box">تتلقى الخريطة تحديثات الموقع المباشرة من حافلات <b>حي الصفا</b> و<b>حي المروة</b>.</div>
+                <div class="alert-box">
+                    يوجد <b>${totalReal}</b> حجز نشط في كشوف الصعود.
+                    <button type="button" class="assign-save-btn" style="margin:8px 0 0;" onclick="openSupervisorBookings()">عرض الحجوزات وحالة الصعود</button>
+                </div>
+                <div class="alert-box">
+                    متابعة مواقع الحافلات المباشرة.
+                    <button type="button" class="assign-save-btn" style="margin:8px 0 0;" onclick="openSupervisorFleetMap()">فتح خريطة الحافلات</button>
+                </div>
             `;
 
             updateFleetMarkers(false);
+        }
+
+        function openSupervisorBookings() {
+            const card = document.getElementById('supervisorBookingsCard');
+            if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '3px solid #c4a5e8'; setTimeout(() => card.style.outline = '', 1600); }
+        }
+
+        function openSupervisorFleetMap() {
+            const card = document.getElementById('supervisorFleetMapCard');
+            if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (fleetMap) setTimeout(() => fleetMap.invalidateSize(), 250); }
         }
 
         // Clears supervisor session keys and redirects to login.html.
@@ -722,8 +871,8 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            const curSup = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_SUPERVISOR) || 'null');
-            const curUser = JSON.parse(localStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
+            const curSup = JSON.parse(sessionStorage.getItem(UJRideCore.KEYS.CURRENT_SUPERVISOR) || 'null');
+            const curUser = JSON.parse(sessionStorage.getItem(UJRideCore.KEYS.CURRENT_USER) || 'null');
             const supObj = curSup || (curUser && curUser.role === 'supervisor' ? curUser : null);
             if (supObj) {
                 document.getElementById('supHeaderName').textContent = supObj.name || `مشرف (${supObj.id})`;
@@ -736,6 +885,19 @@
             renderBusFilterPills();
             initFleetMap();
             renderSupervisorDashboard();
+            loadSupervisorBookings();
+            refreshSupervisorGpsPositions();
+            if (window.UJRideSupabase) {
+                window.UJRideSupabase.channel('supervisor-bus-positions-live')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'bus_positions' }, () => {
+                        refreshSupervisorGpsPositions();
+                    })
+                    .subscribe((status) => {
+                        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                            console.warn('SUPERVISOR GPS REALTIME STATUS:', status);
+                        }
+                    });
+            }
 
             window.addEventListener('storage', (ev) => {
                 if (ev.key === UJRideCore.KEYS.DRIVERS || ev.key === UJRideCore.KEYS.LIVE_FLEET || ev.key === UJRideCore.KEYS.DRIVER_ALERTS || ev.key === UJRideCore.KEYS.BOOKINGS) {
@@ -744,6 +906,7 @@
                 }
             });
             setInterval(renderSupervisorDashboard, 3000);
+            setInterval(loadSupervisorBookings, 15000);
         });
     </script>
 </body>

@@ -306,8 +306,8 @@ const UJRideCore = (() => {
         const activeSessionStudent = getCurrentStudent();
         const savedRecord = deduped.find((s) => s.id === normalized.id) || normalized;
         if (activeSessionStudent && activeSessionStudent.id === savedRecord.id) {
-            localStorage.setItem(KEYS.CURRENT_STUDENT, JSON.stringify(savedRecord));
-            localStorage.setItem(KEYS.CURRENT_USER, JSON.stringify({
+            sessionStorage.setItem(KEYS.CURRENT_STUDENT, JSON.stringify(savedRecord));
+            sessionStorage.setItem(KEYS.CURRENT_USER, JSON.stringify({
                 id: savedRecord.id,
                 name: savedRecord.name,
                 role: 'student'
@@ -321,8 +321,8 @@ const UJRideCore = (() => {
      * Resolves the currently authenticated student from active session keys, falling back to the master student list.
      */
     function getCurrentStudent() {
-        const curStudent = JSON.parse(localStorage.getItem(KEYS.CURRENT_STUDENT) || 'null');
-        const curUser = JSON.parse(localStorage.getItem(KEYS.CURRENT_USER) || 'null');
+        const curStudent = JSON.parse(sessionStorage.getItem(KEYS.CURRENT_STUDENT) || 'null');
+        const curUser = JSON.parse(sessionStorage.getItem(KEYS.CURRENT_USER) || 'null');
         const all = getAllStudents();
 
         if (curStudent && (curStudent.id || curStudent.studentId)) {
@@ -345,8 +345,8 @@ const UJRideCore = (() => {
     function setCurrentStudentSession(studentObj) {
         const normalized = normalizeStudent(studentObj);
         if (!normalized) return;
-        localStorage.setItem(KEYS.CURRENT_STUDENT, JSON.stringify(normalized));
-        localStorage.setItem(KEYS.CURRENT_USER, JSON.stringify({
+        sessionStorage.setItem(KEYS.CURRENT_STUDENT, JSON.stringify(normalized));
+        sessionStorage.setItem(KEYS.CURRENT_USER, JSON.stringify({
             id: normalized.id,
             name: normalized.name,
             role: 'student'
@@ -358,10 +358,10 @@ const UJRideCore = (() => {
      * Clears all active role session keys (Student, Driver, Supervisor) upon user logout.
      */
     function clearSession() {
-        localStorage.removeItem(KEYS.CURRENT_STUDENT);
-        localStorage.removeItem(KEYS.CURRENT_USER);
-        localStorage.removeItem(KEYS.CURRENT_DRIVER);
-        localStorage.removeItem(KEYS.CURRENT_SUPERVISOR);
+        sessionStorage.removeItem(KEYS.CURRENT_STUDENT);
+        sessionStorage.removeItem(KEYS.CURRENT_USER);
+        sessionStorage.removeItem(KEYS.CURRENT_DRIVER);
+        sessionStorage.removeItem(KEYS.CURRENT_SUPERVISOR);
     }
 
     // 1. Dijkstra Shortest Path Algorithm

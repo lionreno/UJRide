@@ -210,69 +210,116 @@
         </main>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-client.js"></script>
     <script src="js/buses-data.js"></script>
     <script src="js/streets-data.js"></script>
     <script src="js/ujride-core.js"></script>
     <script>
-        // Client-side logic for my-trips.html — handles UI state, routing algorithms, and localStorage sync
-
+        // Supabase-backed student trip history. This page never treats localStorage as booking truth.
         let currentFilter = 'all';
+        let studentProfile = null;
+        let studentBookings = [];
+        let isLoading = false;
 
-        // Fetches all historical and upcoming bookings associated with the current student
-        // Retrieves all historical and active bookings belonging to the currently logged-in student.
-        function getStudentBookings() {
-            const student = UJRideCore.getCurrentStudent();
-            const combined = UJRideCore.getAllBookings();
-            if (!student || !student.id) return combined;
-            return combined.filter(
-                (b) => !b.studentId || String(b.studentId).trim() === student.id
-            );
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[char]));
         }
 
-        // Filters displayed trip cards by status (All, Confirmed, or Cancelled)
-        // Updates the active filter tab ('all', 'active', or 'cancelled') and re-renders the trip cards grid.
-        function setTripFilter(filterType, btn) {
-            currentFilter = filterType;
-            document.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('active'));
-            btn.classList.add('active');
-            renderTrips();
-        }
-
-        // Prompts for confirmation and marks a booking as cancelled in localStorage
-        // Marks a specific booking as cancelled across all localStorage booking collections and clears activeBooking if matched.
-        function cancelTripBooking(bookingId) {
-            if (!confirm('هل أنتِ متأكدة من إلغاء هذا الحجز؟')) return;
-
-            [UJRideCore.KEYS.BOOKINGS, UJRideCore.KEYS.LEGACY_BOOKINGS].forEach((key) => {
-                const arr = JSON.parse(localStorage.getItem(key) || '[]');
-                const updated = arr.map((item) =>
-                    String(item.id) === String(bookingId) ? { ...item, status: 'ملغاة' } : item
-                );
-                localStorage.setItem(key, JSON.stringify(updated));
+        function formatServiceDate(value) {
+            if (!value) return '—';
+            const date = new Date(`${value}T00:00:00`);
+            return Number.isNaN(date.getTime()) ? escapeHtml(value) : date.toLocaleDateString('ar-SA', {
+                weekday: 'long', year: 'numeric', month: 'short', day: 'numeric'
             });
+        }
 
-            const activeBooking = JSON.parse(localStorage.getItem(UJRideCore.KEYS.ACTIVE_BOOKING) || 'null');
-            if (activeBooking && String(activeBooking.id) === String(bookingId)) {
-                localStorage.removeItem(UJRideCore.KEYS.ACTIVE_BOOKING);
+        function statusLabel(status) {
+            return ({ confirmed: 'مؤكدة', cancelled: 'ملغاة', completed: 'مكتملة' })[status] || 'غير معروفة';
+        }
+
+        function showMessage(message, isError = false) {
+            const container = document.getElementById('tripsContainer');
+            container.innerHTML = `<div class="empty-state"><i class="fa-solid ${isError ? 'fa-triangle-exclamation' : 'fa-spinner fa-spin'}"></i><h3>${escapeHtml(message)}</h3></div>`;
+        }
+
+        async function loadStudentBookings() {
+            const client = window.UJRideSupabase;
+            if (!client) throw new Error('تعذر تحميل خدمة قاعدة البيانات. تأكدي من إعداد Supabase في نسخة Staging.');
+
+            const { data: authData, error: authError } = await client.auth.getUser();
+            if (authError) throw authError;
+            const user = authData?.user;
+            if (!user) {
+                window.location.href = 'login.html';
+                return;
             }
 
+            const { data: profile, error: profileError } = await client
+                .from('profiles')
+                .select('id, login_identifier, full_name, role, approval_status')
+                .eq('id', user.id)
+                .maybeSingle();
+            if (profileError) throw profileError;
+            if (!profile || profile.role !== 'student' || profile.approval_status !== 'approved') {
+                throw new Error('الحساب غير معتمد كطالبة، ولا يمكن عرض الرحلات.');
+            }
+            studentProfile = profile;
+
+            const { data: bookings, error: bookingsError } = await client
+                .from('bookings')
+                .select('id, bus_number, trip_type, service_date, departure_time, seat_number, district, destination, shortest_path, estimated_minutes, status, created_at')
+                .eq('student_id', user.id)
+                .order('service_date', { ascending: false })
+                .order('created_at', { ascending: false });
+            if (bookingsError) throw bookingsError;
+            studentBookings = bookings || [];
+        }
+
+        function setTripFilter(filterType, btn) {
+            currentFilter = filterType;
+            document.querySelectorAll('.filter-btn').forEach((button) => button.classList.remove('active'));
+            if (btn) btn.classList.add('active');
             renderTrips();
         }
 
-        // Renders the student's trip cards with route details, Dijkstra path, and tracking/cancel actions
-        // Renders responsive trip cards showing bus number, route waypoints, Dijkstra shortest path, date/time, and action buttons.
+        async function cancelTripBooking(bookingId) {
+            const booking = studentBookings.find((item) => String(item.id) === String(bookingId));
+            if (!booking || booking.status !== 'confirmed') {
+                alert('هذا الحجز غير متاح للإلغاء.');
+                return;
+            }
+            if (!confirm('هل أنتِ متأكدة من إلغاء هذا الحجز؟')) return;
+
+            try {
+                const { data, error } = await window.UJRideSupabase.rpc('cancel_student_booking', {
+                    p_booking_id: bookingId
+                });
+                if (error) throw error;
+                if (!data || data.status !== 'cancelled') {
+                    throw new Error('لم تؤكد قاعدة البيانات إلغاء الحجز.');
+                }
+                await loadStudentBookings();
+                renderTrips();
+                alert('تم إلغاء الحجز وتحديثه في قاعدة البيانات.');
+            } catch (error) {
+                console.error('[UJRide] Booking cancellation failed:', error);
+                alert(error?.message || 'تعذر إلغاء الحجز. حاولي مرة أخرى.');
+            }
+        }
+
         function renderTrips() {
-            const student = UJRideCore.getCurrentStudent();
-            document.getElementById('headerUserName').textContent = (student && student.name) ? student.name : 'زائرة';
-            document.getElementById('headerUserSub').textContent = (student && student.id) ? `الرقم الجامعي: ${student.id}` : '';
-
             const container = document.getElementById('tripsContainer');
-            const allStudentTrips = getStudentBookings().slice().reverse();
+            if (!studentProfile) return;
+            document.getElementById('headerUserName').textContent = studentProfile.full_name || 'الطالبة';
+            document.getElementById('headerUserSub').textContent = studentProfile.login_identifier
+                ? `الرقم الجامعي: ${studentProfile.login_identifier}` : '';
 
-            const filtered = allStudentTrips.filter((trip) => {
-                const isCancelled = trip.status === 'ملغاة' || trip.status === 'cancelled';
-                if (currentFilter === 'confirmed') return !isCancelled;
-                if (currentFilter === 'cancelled') return isCancelled;
+            const filtered = studentBookings.filter((trip) => {
+                if (currentFilter === 'confirmed') return trip.status === 'confirmed';
+                if (currentFilter === 'cancelled') return trip.status === 'cancelled';
                 return true;
             });
 
@@ -282,70 +329,67 @@
                         <i class="fa-regular fa-calendar-xmark"></i>
                         <h3>لا توجد رحلات في هذا القسم</h3>
                         <p>يمكنكِ حجز رحلة جديدة إلى الجامعة أو العودة إلى الحي في أي وقت.</p>
-                        <a href="booking.html" class="btn-purple" style="text-decoration:none; padding:11px 22px; display:inline-block;">
-                            احجزي رحلة الآن
-                        </a>
-                    </div>
-                `;
+                        <a href="booking.html" class="btn-purple" style="text-decoration:none; padding:11px 22px; display:inline-block;">احجزي رحلة الآن</a>
+                    </div>`;
                 return;
             }
 
             container.innerHTML = `<div class="trips-grid">${filtered.map((trip) => {
-                const isCancelled = trip.status === 'ملغاة' || trip.status === 'cancelled';
-                const busNum = trip.busNumber || trip.bus || 'UJ-104';
-                const pickup = trip.district || trip.pickup || 'حي المروة - جدة';
-                const dest = trip.destination || 'جامعة جدة - فرع الفيصلية';
-                const tripType = trip.tripType || 'رحلة جامعية';
-                const dateStr = trip.date || 'اليوم';
-                const timeStr = trip.time || '07:00 ص';
-                const seatStr = trip.seat || 'B-04';
-
-                // Fallback calculation if shortestPath wasn't saved on legacy bookings
-                const computed = UJRideCore.computeShortestPath ? UJRideCore.computeShortestPath(pickup) : null;
-                const shortestStr = Array.isArray(trip.shortestPath)
-                    ? trip.shortestPath.join(' ← ')
-                    : (computed && Array.isArray(computed.path) ? computed.path.join(' ← ') : `${pickup} ← ${dest}`);
-
+                const isCancelled = trip.status === 'cancelled';
+                const isCompleted = trip.status === 'completed';
+                const busNum = escapeHtml(trip.bus_number || '—');
+                const pickup = escapeHtml(trip.district || '—');
+                const dest = escapeHtml(trip.destination || '—');
+                const tripType = escapeHtml(trip.trip_type || 'رحلة جامعية');
+                const dateStr = formatServiceDate(trip.service_date);
+                const timeStr = escapeHtml(trip.departure_time || '—');
+                const seatStr = escapeHtml(trip.seat_number || '—');
+                const path = Array.isArray(trip.shortest_path) ? trip.shortest_path.map(escapeHtml).join(' ← ') : '';
+                const badgeClass = isCancelled ? 'status-cancelled' : 'status-confirmed';
+                const badgeText = statusLabel(trip.status);
                 return `
                     <div class="trip-card ${isCancelled ? 'cancelled' : ''}">
                         <div class="trip-card-head">
                             <span class="trip-bus-pill"><i class="fa-solid fa-bus"></i> ${busNum}</span>
-                            <span class="status-badge ${isCancelled ? 'status-cancelled' : 'status-confirmed'}">
-                                ${isCancelled ? 'ملغاة' : (trip.status || 'مؤكدة')}
-                            </span>
+                            <span class="status-badge ${badgeClass}">${badgeText}</span>
                         </div>
-
                         <div class="trip-route-box">
                             <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:3px;">${tripType}</div>
                             <div>${pickup} ← ${dest}</div>
-                            <div style="font-size:11.5px; color:#6b21a8; margin-top:4px;">مسار Dijkstra: ${shortestStr}</div>
+                            ${path ? `<div style="font-size:11.5px; color:#6b21a8; margin-top:4px;">المسار المحفوظ: ${path}</div>` : ''}
                         </div>
-
                         <div class="trip-meta">
                             <span><i class="fa-regular fa-calendar"></i> ${dateStr}</span>
                             <span><i class="fa-regular fa-clock"></i> ${timeStr}</span>
                             <span><i class="fa-solid fa-couch"></i> مقعد: ${seatStr}</span>
-                            <span><i class="fa-solid fa-building"></i> ${trip.operator || 'سابتكو الجامعي'}</span>
+                            <span><i class="fa-solid fa-hashtag"></i> ${escapeHtml(String(trip.id).slice(0, 8))}</span>
                         </div>
-
                         <div class="trip-actions">
-                            ${!isCancelled ? `<a href="tracking.html" class="btn-track-sm"><i class="fa-solid fa-location-dot"></i> تتبع الحافلة</a>` : ''}
-                            ${!isCancelled ? `<button type="button" class="btn-cancel-sm" onclick="cancelTripBooking('${trip.id}')"><i class="fa-solid fa-ban"></i> إلغاء الحجز</button>` : ''}
+                            ${!isCancelled && !isCompleted ? `<a href="tracking.html?bus=${encodeURIComponent(trip.bus_number || '')}" class="btn-track-sm"><i class="fa-solid fa-location-dot"></i> تتبع الحافلة</a>` : ''}
+                            ${!isCancelled && !isCompleted ? `<button type="button" class="btn-cancel-sm" onclick="cancelTripBooking('${escapeHtml(trip.id)}')"><i class="fa-solid fa-ban"></i> إلغاء الحجز</button>` : ''}
                         </div>
-                    </div>
-                `;
+                    </div>`;
             }).join('')}</div>`;
         }
 
-        // Clears the current user session from localStorage and redirects to the login page
-        // Clears user session state and redirects to login.html.
-        function logoutUser(e) {
-            e.preventDefault();
-            UJRideCore.clearSession();
+        async function logoutUser(event) {
+            event.preventDefault();
+            try { await window.UJRideSupabase?.auth.signOut(); }
+            catch (error) { console.error('[UJRide] Sign out failed:', error); }
+            if (window.UJRideCore?.clearSession) UJRideCore.clearSession();
             window.location.href = 'login.html';
         }
 
-        window.addEventListener('DOMContentLoaded', renderTrips);
+        window.addEventListener('DOMContentLoaded', async () => {
+            showMessage('جارٍ تحميل رحلاتك...');
+            try {
+                await loadStudentBookings();
+                renderTrips();
+            } catch (error) {
+                console.error('[UJRide] Could not load student bookings:', error);
+                showMessage(error?.message || 'تعذر تحميل الرحلات من قاعدة البيانات.', true);
+            }
+        });
     </script>
 </body>
 </html>

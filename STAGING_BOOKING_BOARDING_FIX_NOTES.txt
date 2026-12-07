@@ -1,0 +1,19 @@
+UJRide Staging - Booking / Boarding / Supervisor Dashboard Update
+
+Included changes:
+- Driver passenger manifest uses a role-checked RPC and displays student names, booking details and boarding status only.
+- University identifiers are removed from the driver manifest, search, and page markup.
+- Supervisor booking manifest uses a separate supervisor-only RPC that includes student names and university identifiers.
+- Supervisor dashboard adds boarded and pending boarding counters.
+- Supervisor operational alerts now include working buttons to jump to the booking/boarding manifest and live fleet map.
+- Existing booking and boarding rows are read only; no booking or attendance records are modified by this package.
+
+REQUIRED DATABASE STEP BEFORE TESTING:
+Run supabase/sql/005_role_safe_booking_manifests.sql in the Supabase SQL Editor for the UJRide-Staging project.
+This creates two SECURITY DEFINER RPCs with role and active-assignment checks. The driver RPC does not return university identifiers. The supervisor RPC returns identifiers only to an approved supervisor with an active bus assignment.
+
+Then deploy the ZIP to Netlify Staging only. Do not deploy to Production.
+
+Important:
+- This package does not create trips rows.
+- The browser code and SQL were reviewed locally; live Supabase RPC execution and role behavior still require testing in the Staging project after the SQL is run.
